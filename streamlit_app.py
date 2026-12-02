@@ -31,7 +31,13 @@ def login_page():
 if not st.session_state.logged_in:
     pg = st.navigation([st.Page(login_page, title="Login")], position="hidden")
 elif st.session_state.role == "teacher":
-    pg = st.navigation([st.Page("teacher.py", title="Teacher")], position="hidden")
+    pg = st.navigation(
+        [
+            st.Page("teacher.py", title="Teacher"),
+            st.Page("create_quiz.py", title="Create Quiz"),
+        ],
+        position="hidden",
+    )
 elif st.session_state.role == "student":
     pg = st.navigation([st.Page("student.py", title="Student")], position="hidden")
 
