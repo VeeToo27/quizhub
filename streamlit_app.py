@@ -43,8 +43,8 @@ with st.form("login_form"):
             st.session_state.logged_in = True
             st.session_state.role = username
             if username == "teacher":
-                st.switch_page("pages/teacher.py")
+                st.switch_page("teacher.py")
             elif username == "student":
-                st.switch_page("pages/student.py")
+                st.switch_page("student.py")
         else:
             st.error("Invalid username or password.")
