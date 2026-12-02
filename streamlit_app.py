@@ -27,9 +27,9 @@ if "logged_in" not in st.session_state:
 # Redirect if already logged in
 if st.session_state.logged_in:
     if st.session_state.role == "teacher":
-        st.switch_page("pages/teacher.py")
+        st.switch_page("teacher.py")
     elif st.session_state.role == "student":
-        st.switch_page("pages/student.py")
+        st.switch_page("student.py")
 
 # Login form
 st.title("Login")
