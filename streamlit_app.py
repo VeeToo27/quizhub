@@ -43,7 +43,7 @@ with st.form("login_form"):
             st.session_state.logged_in = True
             st.session_state.role = username
             if username == "teacher":
-                st.switch_page("quizhub/teacher.py")
+                st.switch_page("teacher.py")
             elif username == "student":
                 st.switch_page("quizhub/student.py")
         else:
