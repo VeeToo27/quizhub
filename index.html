@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuizHub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#17142e;--v:#6d4aff;--v2:#efeaff;--mint:#12c99b;--sun:#ffc83d;--paper:#f6f4fc;--mut:#6f6b8f;--line:#e4e0f5;--bad:#e5484d}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 "DM Sans",system-ui,sans-serif;background:var(--paper);color:var(--ink)}
+h1,h2,h3,.logo,.big{font-family:"Bricolage Grotesque",sans-serif;letter-spacing:-.02em}
+h2{font-size:26px;margin:0 0 14px}h3{margin:0 0 10px;font-size:19px}
+header{background:var(--ink);color:#fff;padding:12px 28px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.logo{font-size:22px;font-weight:800}.logo i{font-style:normal;background:var(--sun);color:var(--ink);border-radius:8px;padding:0 7px;margin-right:6px}
+nav{display:flex;gap:4px;flex:1}
+nav button{background:none;color:#cfc9ff;border:0;padding:8px 16px;border-radius:20px;cursor:pointer;font:700 14px "DM Sans";transition:.2s}
+nav button:hover{background:#ffffff1a}nav button.on{background:var(--v);color:#fff}
+.who{font-size:13px;color:#b9b3e6}
+main{max-width:1040px;margin:26px auto;padding:0 18px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:16px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.sp{flex:1}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat{background:var(--v2);border-radius:14px;padding:16px}.stat b{display:block;font:800 30px "Bricolage Grotesque";color:var(--v)}
+.b{background:var(--v);color:#fff;border:0;padding:10px 18px;border-radius:12px;font:700 14px "DM Sans";cursor:pointer;transition:transform .15s,box-shadow .15s}
+.b:hover{transform:translateY(-2px);box-shadow:0 6px 16px #6d4aff40}.b:active{transform:none}
+.b:disabled{opacity:.5;cursor:wait}.b.alt{background:var(--v2);color:var(--v)}.b.red{background:#ffe9ea;color:var(--bad)}
+.b.sm{padding:6px 12px;font-size:13px}
+input,select,textarea{padding:11px 12px;border:1.5px solid var(--line);border-radius:12px;font:inherit;width:100%;background:#fff;color:var(--ink)}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid #6d4aff55;border-color:var(--v)}
+textarea{min-height:90px}label{display:block;font-size:13px;color:var(--mut);font-weight:700;margin-bottom:4px}
+.tag{padding:3px 11px;border-radius:12px;font-size:12px;font-weight:700;background:#eee}
+.green{background:#d6f7ec;color:#0b8a68}.red{background:#ffe9ea;color:var(--bad)}.blue{background:#e4ecff;color:#2456c9}.gray{background:#eceaf5;color:#6a6788}
+.live{background:#ffe3e3;color:#d62828;animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.55}}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--mut)}
+tr:last-child td{border:0}tbody tr:hover,table tr:hover td{background:#faf9ff}
+.hero{background:var(--ink);color:#fff;text-align:center;padding:38px 20px;position:relative;overflow:hidden;border:0}
+.hero:before{content:"";position:absolute;width:340px;height:340px;right:-90px;top:-130px;border-radius:50%;background:var(--v);opacity:.55}
+.hero:after{content:"";position:absolute;width:200px;height:200px;left:-60px;bottom:-100px;border-radius:50%;background:var(--sun);opacity:.8}
+.hero>*{position:relative;z-index:1}
+.cd{font:800 56px "Bricolage Grotesque";font-variant-numeric:tabular-nums}
+.hero .b{background:var(--sun);color:var(--ink);font-size:16px;padding:13px 30px}
+.q{border:1.5px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px;background:#fff}
+.opt{display:flex;gap:10px;align-items:center;margin:7px 0}.opt input[type=text]{flex:1}.opt input[type=radio]{width:auto;accent-color:var(--v)}
+.choice{display:flex;gap:10px;align-items:center;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;margin:8px 0;cursor:pointer;transition:.15s}
+.choice:hover{border-color:var(--v);background:var(--v2)}.choice:has(input:checked){border-color:var(--v);background:var(--v2);font-weight:700}
+.choice input{width:auto;accent-color:var(--v)}
+.good{color:#0b8a68;font-weight:700}.bad{color:var(--bad);font-weight:700}
+.topbar{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:12px 24px;display:flex;gap:16px;align-items:center}
+#bar{position:sticky;top:52px;height:5px;background:var(--mint);width:100%;z-index:5;transition:width 1s linear}
+.ring{width:130px;height:130px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--mint) calc(var(--p)*1%),var(--line) 0);transition:.6s}
+.ring span{width:98px;height:98px;border-radius:50%;background:#fff;display:grid;place-items:center;font:800 28px "Bricolage Grotesque"}
+.auth{min-height:100vh;display:grid;grid-template-columns:1.1fr 1fr}
+.brand{background:var(--ink);color:#fff;padding:60px;display:flex;flex-direction:column;justify-content:center;position:relative;overflow:hidden}
+.brand h1{font-size:54px;line-height:1.02;margin:0 0 16px}.brand p{color:#cfc9ff;max-width:380px;font-size:17px}
+.float{position:absolute;border-radius:16px;padding:14px 18px;font-weight:700;color:var(--ink);animation:fl 6s ease-in-out infinite}
+@keyframes fl{50%{transform:translateY(-14px) rotate(2deg)}}
+.formw{display:grid;place-items:center;padding:30px}.formw form{width:100%;max-width:380px}
+.seg{display:flex;background:var(--v2);border-radius:12px;padding:4px;margin-bottom:18px}
+.seg button{flex:1;border:0;background:none;padding:9px;border-radius:9px;font:700 14px "DM Sans";cursor:pointer;color:var(--v)}.seg button.on{background:#fff;box-shadow:0 1px 4px #0002}
+.field{margin-bottom:14px}
+#toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,90px);background:var(--ink);color:#fff;padding:12px 22px;border-radius:14px;transition:.3s;z-index:20}
+#toast.show{transform:translate(-50%,0)}
+.empty{color:var(--mut);padding:12px 0}
+.setup{max-width:640px;margin:8vh auto}.setup code{background:var(--v2);padding:2px 6px;border-radius:6px}
+@media(max-width:800px){.auth{grid-template-columns:1fr}.brand{padding:34px}.brand h1{font-size:38px}.float{display:none}.cd{font-size:40px}table{display:block;overflow-x:auto}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div><div id="toast"></div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updateProfile, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* ===== 1. PASTE YOUR FIREBASE CONFIG HERE (Project settings → Your apps → Web app) ===== */
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "000000000000",
+  appId: "YOUR_APP_ID"
+};
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const configured = !firebaseConfig.apiKey.startsWith("YOUR_");
+let auth, db;
+let user = null, quizzes = [], attempts = [], unsubs = [];
+let authMode = "in", view = "home", draft = null, editId = null, taking = null, reviewId = null, resQ = null, busy = false, ready = false;
+
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
+
+/* ---------- helpers ---------- */
+const end = q => q.startAt + q.duration * 6e4;
+const status = q => { const n = Date.now(); return n < q.startAt ? "upcoming" : n < end(q) ? "live" : "ended"; };
+const pct = a => a.total ? Math.round(a.score / a.total * 100) : 0;
+const mean = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
+const mine = id => attempts.find(a => a.quizId === id && a.uid === user.uid);
+const qAtt = id => attempts.filter(a => a.quizId === id);
+const fmtDT = ms => new Date(ms).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+const fmt = ms => { let s = Math.floor(ms / 1e3), d = Math.floor(s / 86400); s %= 86400; const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60, p = n => String(n).padStart(2, "0"); return (d ? d + "d " : "") + (h || d ? p(h) + ":" : "") + p(m) + ":" + p(r); };
+const ok = (x, v) => x.type === "mcq" ? v === x.a : v != null && String(x.a).split("|").some(s => s.trim().toLowerCase() === String(v).trim().toLowerCase());
+const verdict = (uid, qid, p) => { const pr = attempts.filter(a => a.uid === uid && a.quizId !== qid); if (!pr.length) return ["No history yet", "gray"]; const d = p - mean(pr.map(pct)); return d >= 8 ? [`Above usual (+${d}%)`, "green"] : d <= -8 ? [`Below usual (${d}%)`, "red"] : ["As usual", "blue"]; };
+const cd = (t, sub) => `<span data-cd="${t}" ${sub ? 'data-sub="1"' : ""}>--</span>`;
+const soft = () => { if (ready && user && !taking && view !== "build") render(); };
+
+/* ---------- offline question generator ---------- */
+const STOP = new Set("the and that this with from have were been they their there which about would could should into also more most some such only other than then when where while what whose because between during through under over after before these those each many much very just like used using make made does done will your them being both".split(" "));
+function generate(text, count) {
+  const sents = text.replace(/\s+/g, " ").split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(s => s.length >= 30);
+  const re = /\b[A-Za-z0-9][A-Za-z0-9'-]{3,}\b/g, seen = new Set(), terms = [];
+  sents.forEach(s => (s.match(re) || []).forEach(w => { const l = w.toLowerCase(); if (!STOP.has(l) && !seen.has(l)) { seen.add(l); terms.push(w); } }));
+  const shuf = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const out = [];
+  for (const s of sents) {
+    if (out.length >= count) break;
+    const words = (s.match(re) || []).filter(w => !STOP.has(w.toLowerCase()));
+    if (!words.length) continue;
+    const ans = words.sort((a, b) => b.length - a.length)[0];
+    const blank = s.replace(new RegExp(`\\b${ans.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`), "___");
+    const d = shuf(terms.filter(t => t.toLowerCase() !== ans.toLowerCase())).slice(0, 3);
+    const fb = ["None of the above", "All of the above", "Not stated in text"];
+    while (d.length < 3) d.push(fb[d.length]);
+    const options = shuf([ans, ...d]);
+    out.push({ type: "mcq", q: `Complete the statement: "${blank}"`, options, a: options.indexOf(ans), e: s });
+  }
+  return out;
+}
+
+/* ---------- Firebase wiring ---------- */
+function listen() {
+  unsubs.forEach(u => u()); unsubs = [];
+  const err = e => toast("Sync error: " + e.code);
+  unsubs.push(onSnapshot(collection(db, "quizzes"), s => { quizzes = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.startAt - b.startAt); ready = true; soft(); }, err));
+  unsubs.push(onSnapshot(collection(db, "attempts"), s => { attempts = s.docs.map(d => d.data()); soft(); }, err));
+}
+if (configured) {
+  auth = getAuth(initializeApp(firebaseConfig)); db = getFirestore();
+  onAuthStateChanged(auth, async u => {
+    if (!u) { user = null; unsubs.forEach(f => f()); unsubs = []; ready = false; return render(); }
+    let role = "student";
+    try {
+      const ref = doc(db, "users", u.uid), snap = await getDoc(ref);
+      if (snap.exists()) role = snap.data().role;
+      else await setDoc(ref, { email: u.email, name: u.displayName || "", role: "student", createdAt: serverTimestamp() });
+    } catch (e) { toast("Could not load profile: " + e.code); }
+    user = { uid: u.uid, email: u.email, name: u.displayName || u.email.split("@")[0], role };
+    view = "home"; listen(); render();
+  });
+}
+
+/* ---------- views ---------- */
+function render() {
+  const app = $("#app");
+  if (!configured) {
+    app.innerHTML = `<div class="card setup"><h2>Connect Firebase</h2><p>Open <code>index.html</code> and paste your Firebase web config into <code>firebaseConfig</code>. Then enable <b>Authentication → Email/Password</b> and create a <b>Firestore</b> database, and publish <code>firestore.rules</code>. Full steps are in <code>README.md</code>.</p></div>`;
+    return;
+  }
+  if (!user) {
+    app.innerHTML = `<div class="auth">
+      <section class="brand">
+        <div class="float" style="background:var(--sun);right:12%;top:14%">🏆 Aisha scored 92%</div>
+        <div class="float" style="background:var(--mint);right:22%;bottom:16%;animation-delay:-2s">⏱ Starts in 04:12</div>
+        <h1>Quizzes that start on time.</h1><p>Schedule a quiz, let students join live, and see results the moment the clock runs out.</p>
+      </section>
+      <section class="formw"><form onsubmit="event.preventDefault();A.auth()">
+        <div class="seg"><button type="button" class="${authMode === "in" ? "on" : ""}" onclick="A.mode('in')">Sign in</button><button type="button" class="${authMode === "up" ? "on" : ""}" onclick="A.mode('up')">Create account</button></div>
+        ${authMode === "up" ? `<div class="field"><label for="nm">Full name</label><input id="nm" required></div>` : ""}
+        <div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="username" required></div>
+        <div class="field"><label for="pw">Password</label><input id="pw" type="password" minlength="6" autocomplete="${authMode === "in" ? "current-password" : "new-password"}" required></div>
+        <button class="b" id="go" style="width:100%">${authMode === "in" ? "Sign in" : "Create student account"}</button>
+        <p id="err" class="bad"></p>
+        ${authMode === "in" ? `<a href="#" onclick="A.reset();return false" style="font-size:13px;color:var(--v)">Forgot password?</a>` : ""}
+      </form></section></div>`;
+    return;
+  }
+  if (!ready) { app.innerHTML = `<main><div class="card empty">Loading your quizzes…</div></main>`; return; }
+  const t = user.role === "teacher";
+  const nav = t ? [["home", "Quizzes"], ["build", "Create quiz"], ["results", "Results"]] : [["home", "Home"], ["results", "My results"]];
+  if (taking) { app.innerHTML = takeH(); return tick(); }
+  const body = view === "review" ? reviewH() : t ? (view === "build" ? buildH() : view === "results" ? tRes() : tHome()) : (view === "results" ? sRes() : sHome());
+  app.innerHTML = `<header><span class="logo"><i>Q</i>QuizHub</span><nav>${nav.map(n => `<button class="${view === n[0] ? "on" : ""}" onclick="A.go('${n[0]}')">${n[1]}</button>`).join("")}</nav>
+    <span class="who">${esc(user.name)} · ${user.role}</span><button class="b alt sm" onclick="A.out()">Sign out</button></header><main>${body}</main>`;
+  tick();
+}
+
+function tHome() {
+  const a = quizzes.filter(q => status(q) !== "ended"), b = quizzes.filter(q => status(q) === "ended").reverse();
+  const r = q => { const s = status(q); return `<tr><td><b>${esc(q.title)}</b></td><td>${fmtDT(q.startAt)}</td><td>${q.duration} min</td><td>${q.questions.length} Qs</td>
+    <td><span class="tag ${s === "live" ? "live" : s === "ended" ? "gray" : "blue"}">${s}${s === "upcoming" ? " in " + cd(q.startAt) : ""}</span></td>
+    <td><button class="b alt sm" onclick="A.edit('${q.id}')">Edit</button> <button class="b alt sm" onclick="A.res('${q.id}')">Results</button> <button class="b red sm" onclick="A.del('${q.id}')">Delete</button></td></tr>`; };
+  return `<div class="card"><h2>Upcoming &amp; live</h2><table>${a.map(r).join("") || `<tr><td class="empty">No quizzes scheduled. <button class="b sm" onclick="A.go('build')">Create one</button> ${quizzes.length ? "" : `<button class="b alt sm" onclick="A.seed()">Load sample quizzes</button>`}</td></tr>`}</table></div>
+    <div class="card"><h2>Past quizzes</h2><table>${b.map(r).join("") || `<tr><td class="empty">Finished quizzes appear here.</td></tr>`}</table></div>`;
+}
+
+function buildH() {
+  if (!draft) draft = { title: "", startAt: Date.now() + 36e5, duration: 30, questions: [] };
+  const loc = new Date(draft.startAt - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  return `<div class="card"><h2>${editId ? "Edit quiz" : "Create quiz"}</h2><div class="row">
+      <div class="sp"><label>Title</label><input value="${esc(draft.title)}" oninput="A.d('title',this.value)"></div>
+      <div><label>Starts at</label><input type="datetime-local" value="${loc}" onchange="A.d('startAt',new Date(this.value).getTime())"></div>
+      <div style="width:130px"><label>Minutes</label><input type="number" min="1" value="${draft.duration}" oninput="A.d('duration',+this.value)"></div></div></div>
+    <div class="card"><h3>Generate questions from notes</h3><textarea id="aitext" placeholder="Paste study notes here. Multiple-choice questions are built from your sentences, offline."></textarea>
+      <div class="row" style="margin-top:10px"><label style="margin:0">How many</label><input id="ainum" type="number" value="5" min="1" max="20" style="width:90px"><button class="b" onclick="A.ai()">Generate questions</button></div></div>
+    ${draft.questions.map((x, i) => `<div class="q"><div class="row"><b>Q${i + 1}</b>
+      <select style="width:auto" onchange="A.type(${i},this.value)"><option value="mcq" ${x.type === "mcq" ? "selected" : ""}>Multiple choice</option><option value="fill" ${x.type === "fill" ? "selected" : ""}>Fill in the blank</option></select>
+      <span class="sp"></span><button class="b red sm" onclick="A.rq(${i})">Remove</button></div>
+      <input placeholder="Question text (use ___ for the blank)" value="${esc(x.q)}" oninput="A.q(${i},'q',this.value)" style="margin:10px 0">
+      ${x.type === "mcq" ? x.options.map((o, j) => `<div class="opt"><input type="radio" name="c${i}" ${x.a === j ? "checked" : ""} onchange="A.q(${i},'a',${j})"><input type="text" placeholder="Option ${j + 1}" value="${esc(o)}" oninput="A.opt(${i},${j},this.value)"></div>`).join("") + `<small style="color:var(--mut)">Select the circle next to the correct option.</small>`
+        : `<input placeholder="Correct answer (separate alternatives with |)" value="${esc(x.a)}" oninput="A.q(${i},'a',this.value)">`}
+      <input placeholder="Explanation shown after the quiz" value="${esc(x.e || "")}" oninput="A.q(${i},'e',this.value)" style="margin-top:10px"></div>`).join("")}
+    <div class="row"><button class="b alt" onclick="A.add()">+ Add question</button><span class="sp"></span><button class="b" id="sv" onclick="A.save()">${editId ? "Save changes" : "Publish quiz"}</button></div>`;
+}
+
+function tRes() {
+  const list = quizzes.filter(q => status(q) !== "upcoming");
+  if (!resQ && list.length) resQ = list[list.length - 1].id;
+  const q = quizzes.find(x => x.id === resQ), at = q ? qAtt(q.id).sort((a, b) => b.score - a.score) : [], ps = at.map(pct);
+  return `<div class="card"><h2>Results</h2><select onchange="A.res(this.value)">${list.map(x => `<option value="${x.id}" ${x.id === resQ ? "selected" : ""}>${esc(x.title)} (${fmtDT(x.startAt)})</option>`).join("") || "<option>No quizzes have started yet</option>"}</select></div>` + (q ? `
+    <div class="card"><div class="grid"><div class="stat"><b>${at.length}</b>Attempts</div><div class="stat"><b>${mean(ps)}%</b>Class average</div><div class="stat"><b>${ps.length ? Math.max(...ps) : 0}%</b>Highest</div><div class="stat"><b>${ps.length ? Math.min(...ps) : 0}%</b>Lowest</div></div></div>
+    <div class="card"><h3>🏆 Top scorers</h3>${at.slice(0, 3).map((a, i) => `<p>${["🥇", "🥈", "🥉"][i]} ${esc(a.name || a.email)} — ${pct(a)}%</p>`).join("") || `<span class="empty">No attempts yet.</span>`}</div>
+    <div class="card"><h3>Each student vs. their usual</h3><table><tr><th>Student</th><th>Score</th><th>Usual avg</th><th>Verdict</th></tr>${at.map(a => { const v = verdict(a.uid, q.id, pct(a)), pr = attempts.filter(x => x.uid === a.uid && x.quizId !== q.id); return `<tr><td>${esc(a.name || a.email)}</td><td>${a.score}/${a.total} (${pct(a)}%)</td><td>${pr.length ? mean(pr.map(pct)) + "%" : "–"}</td><td><span class="tag ${v[1]}">${v[0]}</span></td></tr>`; }).join("")}</table></div>` : "");
+}
+
+function sHome() {
+  const act = quizzes.filter(q => status(q) !== "ended"), past = quizzes.filter(q => status(q) === "ended").reverse(), h = act[0];
+  let hero = `<div class="card hero"><h2>No quiz scheduled</h2><p>Check back soon.</p></div>`;
+  if (h) {
+    const s = status(h), m = mine(h.id);
+    hero = `<div class="card hero"><span class="tag ${s === "live" ? "live" : ""}">${s === "live" ? "● Live now" : "Next quiz"}</span><h2 style="margin-top:12px;font-size:32px">${esc(h.title)}</h2>
+      ${s === "live" ? `<p>Ends in</p><div class="cd">${cd(end(h))}</div>${m ? `<p>✅ Submitted. Score: ${m.score}/${m.total}</p>` : `<button class="b" onclick="A.join('${h.id}')">Join quiz</button>`}`
+        : `<p>${fmtDT(h.startAt)} · ${h.duration} min · ${h.questions.length} questions</p><p>Starts in</p><div class="cd">${cd(h.startAt)}</div>`}</div>`;
+  }
+  return hero + `<div class="card"><h3>Also scheduled</h3><table>${act.slice(1).map(q => `<tr><td><b>${esc(q.title)}</b></td><td>${fmtDT(q.startAt)}</td><td>${q.duration} min</td></tr>`).join("") || `<tr><td class="empty">Nothing else scheduled.</td></tr>`}</table></div>
+    <div class="card"><h3>Past quizzes</h3><table>${past.map(q => `<tr><td><b>${esc(q.title)}</b></td><td>${mine(q.id) ? `<span class="tag green">Attempted</span>` : `<span class="tag gray">Absent</span>`}</td><td><button class="b alt sm" onclick="A.rev('${q.id}')">View answers</button></td></tr>`).join("") || `<tr><td class="empty">None yet.</td></tr>`}</table></div>`;
+}
+
+function sRes() {
+  const my = attempts.filter(a => a.uid === user.uid);
+  return `<div class="card"><h2>My performance</h2><div class="grid"><div class="stat"><b>${my.length}</b>Quizzes taken</div><div class="stat"><b>${mean(my.map(pct))}%</b>My average</div></div></div>
+    <div class="card"><table><tr><th>Quiz</th><th>My marks</th><th>Class avg</th><th>Vs my usual</th><th></th></tr>${quizzes.filter(q => status(q) === "ended").reverse().map(q => {
+      const m = mine(q.id), ca = mean(qAtt(q.id).map(pct));
+      if (!m) return `<tr><td>${esc(q.title)}</td><td><span class="tag gray">Absent</span></td><td>${ca}%</td><td>–</td><td><button class="b alt sm" onclick="A.rev('${q.id}')">Answers</button></td></tr>`;
+      const v = verdict(user.uid, q.id, pct(m));
+      return `<tr><td>${esc(q.title)}</td><td>${m.score}/${m.total} (${pct(m)}%)</td><td>${ca}%</td><td><span class="tag ${v[1]}">${v[0]}</span></td><td><button class="b alt sm" onclick="A.rev('${q.id}')">Answers</button></td></tr>`;
+    }).join("") || `<tr><td class="empty">Results show up after a quiz ends.</td></tr>`}</table></div>`;
+}
+
+function takeH() {
+  const q = taking.q, n = taking.ans.filter(v => v !== null && v !== "").length;
+  return `<div class="topbar"><b class="big" style="font-size:20px">${esc(q.title)}</b><span class="sp"></span><span>${n}/${q.questions.length} answered</span><b class="big" style="font-size:24px">⏱ ${cd(taking.end, 1)}</b></div><div id="bar"></div>
+    <main>${q.questions.map((x, i) => `<div class="card"><b>Q${i + 1}. ${esc(x.q)}</b>${x.type === "mcq"
+      ? x.options.map((o, j) => `<label class="choice"><input type="radio" name="t${i}" ${taking.ans[i] === j ? "checked" : ""} onchange="A.ans(${i},${j})"><span>${esc(o)}</span></label>`).join("")
+      : `<input placeholder="Type your answer" value="${esc(taking.ans[i] || "")}" oninput="A.ans(${i},this.value)" style="margin-top:10px">`}</div>`).join("")}
+    <button class="b" id="sub" onclick="if(confirm('Submit your answers? You cannot retake this quiz.'))A.submit()">Submit quiz</button></main>`;
+}
+
+function reviewH() {
+  const q = quizzes.find(x => x.id === reviewId);
+  if (!q) { view = "home"; return user.role === "teacher" ? tHome() : sHome(); }
+  const m = mine(q.id);
+  return `<div class="card"><button class="b alt sm" onclick="A.go('${user.role === "teacher" ? "home" : "results"}')">← Back</button>
+    <div class="row" style="margin-top:14px"><h2 class="sp" style="margin:0">${esc(q.title)}</h2>${m ? `<div class="ring" style="--p:${pct(m)}"><span>${pct(m)}%</span></div>` : `<span class="tag gray">You were absent</span>`}</div>
+    ${m ? `<p>You got <b>${m.score} of ${m.total}</b> correct.</p>` : ""}</div>
+    ${q.questions.map((x, i) => { const v = m ? m.answers[i] : null, c = x.type === "mcq" ? x.options[x.a] : x.a, mv = x.type === "mcq" && v != null ? x.options[v] : v;
+      return `<div class="q"><b>Q${i + 1}. ${esc(x.q)}</b>${m ? `<p class="${ok(x, v) ? "good" : "bad"}">${ok(x, v) ? "✓" : "✗"} Your answer: ${esc(mv ?? "(blank)")}</p>` : ""}<p class="good">Correct: ${esc(String(c).split("|")[0])}</p><p style="color:var(--mut);margin:0">💡 ${esc(x.e || "No explanation provided.")}</p></div>`; }).join("")}`;
+}
+
+/* ---------- actions ---------- */
+const sample = () => {
+  const now = Date.now();
+  return [
+    { title: "General Knowledge Quick Quiz", startAt: now - 2 * 6e4, duration: 30, questions: [
+      { type: "mcq", q: "Which planet is known as the Red Planet?", options: ["Venus", "Mars", "Jupiter", "Saturn"], a: 1, e: "Iron oxide on its surface gives Mars its red color." },
+      { type: "mcq", q: "What is the chemical symbol for water?", options: ["O2", "CO2", "H2O", "NaCl"], a: 2, e: "Two hydrogen atoms and one oxygen atom." },
+      { type: "fill", q: "The largest ocean on Earth is the ___ Ocean.", a: "Pacific", e: "It covers about one-third of Earth's surface." }] },
+    { title: "Web & Computing Basics", startAt: now + 2 * 36e5, duration: 20, questions: [
+      { type: "mcq", q: "What does HTML stand for?", options: ["HyperText Markup Language", "High Transfer Machine Language", "Hyperlink Text Management Logic", "Home Tool Markup Language"], a: 0, e: "HyperText Markup Language." },
+      { type: "mcq", q: "Which unit equals 8 bits?", options: ["Nibble", "Byte", "Kilobyte", "Bitrate"], a: 1, e: "A byte is 8 bits." }] }];
+};
+
+window.A = {
+  mode: m => { authMode = m; render(); },
+  auth: async () => {
+    const email = $("#em").value.trim(), pw = $("#pw").value, btn = $("#go"); btn.disabled = true; $("#err").textContent = "";
+    try {
+      if (authMode === "in") await signInWithEmailAndPassword(auth, email, pw);
+      else { const c = await createUserWithEmailAndPassword(auth, email, pw); await updateProfile(c.user, { displayName: $("#nm").value.trim() }); }
+    } catch (e) {
+      const m = { "auth/invalid-credential": "Wrong email or password.", "auth/email-already-in-use": "That email already has an account. Sign in instead.", "auth/weak-password": "Use at least 6 characters.", "auth/operation-not-allowed": "Enable Email/Password in Firebase Authentication." };
+      $("#err").textContent = m[e.code] || e.message; btn.disabled = false;
+    }
+  },
+  reset: async () => { const e = $("#em").value.trim(); if (!e) return ($("#err").textContent = "Enter your email first."); try { await sendPasswordResetEmail(auth, e); toast("Reset link sent to " + e); } catch (x) { $("#err").textContent = x.message; } },
+  out: () => { taking = null; draft = null; editId = null; signOut(auth); },
+  go: v => { view = v; if (v !== "build") { editId = null; draft = null; } else if (!editId) draft = null; render(); },
+  d: (k, v) => draft[k] = v, q: (i, k, v) => draft.questions[i][k] = v, opt: (i, j, v) => draft.questions[i].options[j] = v,
+  add: () => { draft.questions.push({ type: "mcq", q: "", options: ["", "", "", ""], a: 0, e: "" }); render(); },
+  rq: i => { draft.questions.splice(i, 1); render(); },
+  type: (i, t) => { const x = draft.questions[i]; x.type = t; x.a = t === "mcq" ? 0 : ""; if (t === "mcq" && !x.options) x.options = ["", "", "", ""]; render(); },
+  edit: id => { const q = quizzes.find(x => x.id === id); if (!q) return; editId = id; draft = JSON.parse(JSON.stringify(q)); view = "build"; render(); },
+  del: async id => { if (!confirm("Delete this quiz?")) return; try { await deleteDoc(doc(db, "quizzes", id)); toast("Quiz deleted"); } catch (e) { toast("Delete failed: " + e.code); } },
+  res: id => { resQ = id; view = "results"; render(); },
+  rev: id => { reviewId = id; view = "review"; render(); },
+  seed: async () => { try { const b = writeBatch(db); sample().forEach(q => b.set(doc(collection(db, "quizzes")), { ...q, createdBy: user.email })); await b.commit(); toast("Sample quizzes added"); } catch (e) { toast("Failed: " + e.code); } },
+  save: async () => {
+    const d = draft;
+    if (!d.title || !d.questions.length || !(d.duration >= 1) || isNaN(d.startAt)) return toast("Add a title, a valid time and at least one question.");
+    if (d.questions.some(x => !x.q || x.a === "" || (x.type === "mcq" && x.options.some(o => !o)))) return toast("Complete every question, option and answer.");
+    $("#sv").disabled = true;
+    try {
+      const ref = editId ? doc(db, "quizzes", editId) : doc(collection(db, "quizzes"));
+      await setDoc(ref, { title: d.title, startAt: d.startAt, duration: d.duration, questions: d.questions, createdBy: user.email });
+      toast(editId ? "Changes saved" : "Quiz published"); editId = null; draft = null; view = "home"; render();
+    } catch (e) { toast("Save failed: " + e.code); $("#sv").disabled = false; }
+  },
+  ai: () => {
+    const text = $("#aitext").value.trim(), n = Math.min(Math.max(+$("#ainum").value || 5, 1), 20);
+    if (text.length < 30) return toast("Paste a few sentences of study notes first.");
+    const qs = generate(text, n); if (!qs.length) return toast("No questions found. Try longer sentences.");
+    qs.forEach(x => draft.questions.push(x)); toast(qs.length + " questions added"); render();
+  },
+  join: id => { const q = quizzes.find(x => x.id === id); if (!q || mine(id) || status(q) !== "live") return; taking = { q, ans: Array(q.questions.length).fill(null), end: end(q) }; render(); },
+  ans: (i, v) => { taking.ans[i] = v; const n = taking.ans.filter(x => x !== null && x !== "").length; $(".topbar span:nth-child(3)").textContent = `${n}/${taking.q.questions.length} answered`; },
+  submit: async () => {
+    if (!taking || busy) return; busy = true;
+    const { q, ans } = taking; let score = 0; q.questions.forEach((x, i) => { if (ok(x, ans[i])) score++; });
+    const rec = { quizId: q.id, uid: user.uid, email: user.email, name: user.name, score, total: q.questions.length, answers: ans.map(v => v ?? null), submittedAt: Date.now() };
+    try {
+      await setDoc(doc(db, "attempts", q.id + "_" + user.uid), rec);
+      attempts = attempts.filter(a => !(a.quizId === q.id && a.uid === user.uid)).concat(rec);
+      taking = null; reviewId = q.id; view = "review"; toast("Submitted. Nice work!");
+    } catch (e) { toast("Could not submit: " + e.code + ". Try again."); }
+    busy = false; render();
+  }
+};
+
+function tick() {
+  document.querySelectorAll("[data-cd]").forEach(el => {
+    const ms = +el.dataset.cd - Date.now();
+    if (ms <= 0) { el.textContent = "00:00"; if (el.dataset.sub) A.submit(); else if (!el.dataset.done) { el.dataset.done = 1; setTimeout(soft, 500); } }
+    else el.textContent = fmt(ms);
+  });
+  const bar = $("#bar");
+  if (bar && taking) bar.style.width = Math.max(0, (taking.end - Date.now()) / (taking.q.duration * 6e4) * 100) + "%";
+}
+setInterval(tick, 1000);
+render();
+</script>
+</body>
+</html>
