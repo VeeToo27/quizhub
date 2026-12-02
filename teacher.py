@@ -1,5 +1,5 @@
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 import pandas as pd
 import streamlit as st
 
@@ -85,23 +85,35 @@ with col_logout:
 
 # Create quiz form
 if st.session_state.get("show_create_quiz", False):
+    now = datetime.now()
+    default_dt = now + timedelta(minutes=15)
+
     with st.form("create_quiz_form"):
         st.subheader("Create New Quiz")
         quiz_name = st.text_input("Quiz Name")
         duration_mins = st.number_input("Time Given (minutes)", min_value=1, value=30)
         c1, c2 = st.columns(2)
-        sched_date = c1.date_input("Scheduled Date", value=datetime.now().date())
-        sched_time = c2.time_input("Scheduled Time", value=datetime.now().time())
+        sched_date = c1.date_input(
+            "Scheduled Date",
+            value=default_dt.date(),
+            min_value=now.date(),
+        )
+        sched_time = c2.time_input(
+            "Scheduled Time",
+            value=default_dt.time(),
+        )
 
         if st.form_submit_button("Save Quiz"):
-            if quiz_name.strip():
-                scheduled_dt = datetime.combine(sched_date, sched_time)
+            scheduled_dt = datetime.combine(sched_date, sched_time)
+            if not quiz_name.strip():
+                st.error("Please enter a quiz name.")
+            elif scheduled_dt <= datetime.now():
+                st.error("Scheduled date and time must be after the current date and time.")
+            else:
                 save_new_quiz(quiz_name.strip(), int(duration_mins), scheduled_dt)
                 st.session_state.show_create_quiz = False
                 st.success(f"Quiz '{quiz_name.strip()}' created.")
                 st.rerun()
-            else:
-                st.error("Please enter a quiz name.")
 
 st.divider()
 
