@@ -1,7 +1,9 @@
 import io
+import json
 import os
 import random
 import re
+import uuid
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import pandas as pd
@@ -28,6 +30,24 @@ st.markdown(
 DB_FILE = "database.xlsx"
 QUIZ_SHEET = "Quizzes"
 QUESTIONS_SHEET = "Questions"
+
+QUESTION_TYPES = [
+    "Multiple Choice (MCQ)",
+    "Checkboxes (Multi-Select)",
+    "Dropdown",
+    "Fill in the Blank / Short Answer",
+    "Paragraph",
+    "Linear Scale",
+    "Rating",
+    "Date",
+    "Time",
+]
+
+OPTION_BASED_TYPES = {
+    "Multiple Choice (MCQ)",
+    "Checkboxes (Multi-Select)",
+    "Dropdown",
+}
 
 STOPWORDS = {
     "about", "above", "after", "again", "against", "almost", "along", "also",
@@ -57,6 +77,25 @@ def get_current_ist():
         )
 
 
+def make_empty_question(q_type="Multiple Choice (MCQ)"):
+    return {
+        "uid": uuid.uuid4().hex[:8],
+        "type": q_type,
+        "question": "",
+        "options": ["Option 1", "Option 2", "Option 3", "Option 4"],
+        "correct_answer": "",
+        "correct_answers": [],
+        "scale_min": 1,
+        "scale_max": 5,
+        "scale_min_label": "",
+        "scale_max_label": "",
+        "rating_max": 5,
+        "rating_icon": "Star ⭐",
+        "points": 1 if q_type in OPTION_BASED_TYPES | {"Fill in the Blank / Short Answer"} else 0,
+        "required": True,
+    }
+
+
 def extract_text_from_file(uploaded_file):
     ext = os.path.splitext(uploaded_file.name)[1].lower()
     raw_bytes = uploaded_file.getvalue()
@@ -68,8 +107,7 @@ def extract_text_from_file(uploaded_file):
         from pypdf import PdfReader
 
         reader = PdfReader(io.BytesIO(raw_bytes))
-        pages_text = [page.extract_text() or "" for page in reader.pages]
-        return "\n".join(pages_text).strip()
+        return "\n".join(page.extract_text() or "" for page in reader.pages).strip()
 
     if ext == ".pptx":
         from pptx import Presentation
@@ -106,13 +144,11 @@ def generate_mcqs_offline(source_text, num_questions):
         for s in re.split(r"(?<=[.!?])\s+", cleaned)
         if len(s.split()) >= 6
     ]
-
     if not sentences:
         return []
 
     all_words = re.findall(r"\b[A-Za-z][A-Za-z-]{3,}\b", cleaned)
-    word_pool = []
-    seen_lower = set()
+    word_pool, seen_lower = [], set()
     for w in all_words:
         wl = w.lower()
         if wl not in STOPWORDS and wl not in seen_lower:
@@ -120,12 +156,11 @@ def generate_mcqs_offline(source_text, num_questions):
             word_pool.append(w)
 
     number_pool = list(dict.fromkeys(re.findall(r"\b\d+(?:\.\d+)?%?\b", cleaned)))
-
     random.shuffle(sentences)
-    mcqs = []
+    generated = []
 
     for sentence in sentences:
-        if len(mcqs) >= num_questions:
+        if len(generated) >= num_questions:
             break
 
         sent_numbers = re.findall(r"\b\d+(?:\.\d+)?%?\b", sentence)
@@ -138,9 +173,7 @@ def generate_mcqs_offline(source_text, num_questions):
         proper_nouns = [w for w in sent_words if w[0].isupper() and w != first_word]
         long_words = sorted(sent_words, key=len, reverse=True)
 
-        target = None
-        is_number = False
-
+        target, is_number = None, False
         if proper_nouns:
             target = random.choice(proper_nouns)
         elif long_words:
@@ -193,54 +226,79 @@ def generate_mcqs_offline(source_text, num_questions):
         question_text = re.sub(
             rf"\b{re.escape(target)}\b", "______", sentence, count=1
         )
-        question_text = f"Fill in the blank: {question_text}"
-
         options = [target] + distractors
         random.shuffle(options)
-        letters = ["A", "B", "C", "D"]
-        correct_letter = letters[options.index(target)]
 
-        mcqs.append(
-            {
-                "question": question_text,
-                "option_a": options[0],
-                "option_b": options[1],
-                "option_c": options[2],
-                "option_d": options[3],
-                "correct_answer": correct_letter,
-            }
-        )
+        q_obj = make_empty_question("Multiple Choice (MCQ)")
+        q_obj["question"] = f"Fill in the blank: {question_text}"
+        q_obj["options"] = options
+        q_obj["correct_answer"] = target
+        generated.append(q_obj)
 
-    return mcqs
+    return generated
 
 
-def save_quiz_to_excel(quiz_name, duration_mins, scheduled_dt, mcqs):
+def save_quiz_to_excel(quiz_name, duration_mins, scheduled_dt, questions):
+    total_marks = sum(int(q.get("points", 0)) for q in questions)
+
     new_quiz_row = pd.DataFrame(
         [
             {
                 "quiz_name": quiz_name,
                 "avg_marks": None,
+                "total_marks": total_marks,
                 "duration_mins": duration_mins,
                 "scheduled_time": scheduled_dt,
             }
         ]
     )
 
-    new_questions_df = pd.DataFrame(
-        [
+    question_rows = []
+    for idx, q in enumerate(questions, start=1):
+        q_type = q["type"]
+        if q_type in OPTION_BASED_TYPES:
+            clean_opts = [o.strip() for o in q["options"] if o.strip()]
+            options_payload = json.dumps(clean_opts)
+            if q_type == "Checkboxes (Multi-Select)":
+                correct_payload = json.dumps(q.get("correct_answers", []))
+            else:
+                correct_payload = q.get("correct_answer", "")
+        elif q_type == "Linear Scale":
+            options_payload = json.dumps(
+                {
+                    "min": q["scale_min"],
+                    "max": q["scale_max"],
+                    "min_label": q["scale_min_label"],
+                    "max_label": q["scale_max_label"],
+                }
+            )
+            correct_payload = ""
+        elif q_type == "Rating":
+            options_payload = json.dumps(
+                {
+                    "max": q["rating_max"],
+                    "icon": q["rating_icon"],
+                }
+            )
+            correct_payload = ""
+        else:
+            options_payload = ""
+            correct_payload = q.get("correct_answer", "")
+
+        question_rows.append(
             {
                 "quiz_name": quiz_name,
-                "question_no": i + 1,
-                "question": q["question"],
-                "option_a": q["option_a"],
-                "option_b": q["option_b"],
-                "option_c": q["option_c"],
-                "option_d": q["option_d"],
-                "correct_answer": q["correct_answer"],
+                "question_no": idx,
+                "question_type": q_type,
+                "question": q["question"].strip(),
+                "options": options_payload,
+                "correct_answer": correct_payload,
+                "points": int(q.get("points", 0)),
+                "required": bool(q.get("required", True)),
             }
-            for i, q in enumerate(mcqs)
-        ]
-    )
+        )
+
+    new_questions_df = pd.DataFrame(question_rows)
 
     if os.path.exists(DB_FILE):
         with pd.ExcelFile(DB_FILE) as xls:
@@ -266,12 +324,16 @@ def save_quiz_to_excel(quiz_name, duration_mins, scheduled_dt, mcqs):
             sheet_df.to_excel(writer, sheet_name=name, index=False)
 
 
+# Initialize session state
+if "quiz_questions" not in st.session_state:
+    st.session_state.quiz_questions = []
+
 # Header bar
 col_back, col_title = st.columns([1.2, 6])
 with col_back:
     st.write("")
     if st.button("← Back", use_container_width=True):
-        st.session_state.pop("generated_mcqs", None)
+        st.session_state.pop("quiz_questions", None)
         st.session_state.pop("sched_date", None)
         st.session_state.pop("sched_time", None)
         st.switch_page("teacher.py")
@@ -318,111 +380,292 @@ if not is_valid_schedule:
 
 st.divider()
 
-# 2. Upload File or Paste Text
-st.subheader("2. Generate MCQs from File or Text")
+# 2. Optional: Auto-Generate MCQs from File or Text
+with st.expander("2. Auto-Generate MCQs from File or Text (Optional)", expanded=False):
+    uploaded_file = st.file_uploader(
+        "Upload a file (PDF, PPTX, TXT, or Image)",
+        type=["pdf", "pptx", "txt", "png", "jpg", "jpeg", "webp", "bmp"],
+    )
+    pasted_text = st.text_area(
+        "Or paste study material / text here",
+        height=130,
+        placeholder="Paste notes, paragraphs, or syllabus content...",
+    )
 
-uploaded_file = st.file_uploader(
-    "Upload a file (PDF, PPTX, TXT, or Image)",
-    type=["pdf", "pptx", "txt", "png", "jpg", "jpeg", "webp", "bmp"],
-)
-pasted_text = st.text_area(
-    "Or paste study material / text here",
-    height=150,
-    placeholder="Paste notes, paragraphs, or syllabus content...",
-)
+    source_text = ""
+    if uploaded_file is not None:
+        try:
+            with st.spinner(f"Extracting text from {uploaded_file.name}..."):
+                source_text = extract_text_from_file(uploaded_file)
+            if not source_text:
+                st.warning("No readable text found in the uploaded file.")
+        except Exception as e:
+            st.error(f"Failed to extract text: {e}")
+    elif pasted_text.strip():
+        source_text = pasted_text.strip()
 
-source_text = ""
-if uploaded_file is not None:
-    try:
-        with st.spinner(f"Extracting text from {uploaded_file.name}..."):
-            source_text = extract_text_from_file(uploaded_file)
-        if source_text:
-            with st.expander("Preview Extracted Text"):
-                st.text(source_text[:3000])
+    num_mcqs = st.number_input(
+        "Number of MCQs to generate", min_value=1, max_value=50, value=5
+    )
+
+    if st.button("Generate & Add MCQs", type="primary"):
+        if not source_text:
+            st.error("Upload a supported file or paste text first.")
         else:
-            st.warning("No readable text found in the uploaded file.")
-    except Exception as e:
-        st.error(f"Failed to extract text: {e}")
-elif pasted_text.strip():
-    source_text = pasted_text.strip()
-
-num_mcqs = st.number_input(
-    "Number of MCQs to generate", min_value=1, max_value=50, value=5
-)
-
-if st.button("Generate MCQs", type="primary"):
-    if not source_text:
-        st.error("Upload a supported file or paste text first.")
-    else:
-        mcqs = generate_mcqs_offline(source_text, int(num_mcqs))
-        if not mcqs:
-            st.error(
-                "Not enough sentences or keywords in the extracted text. Provide more content."
-            )
-        else:
-            st.session_state.generated_mcqs = mcqs
-            if len(mcqs) < int(num_mcqs):
-                st.warning(
-                    f"Generated {len(mcqs)} MCQs (not enough unique sentences for {int(num_mcqs)})."
-                )
+            mcqs = generate_mcqs_offline(source_text, int(num_mcqs))
+            if not mcqs:
+                st.error("Not enough sentences or keywords in the text.")
             else:
-                st.success(f"Generated {len(mcqs)} MCQs.")
+                st.session_state.quiz_questions.extend(mcqs)
+                st.success(f"Added {len(mcqs)} generated MCQs to your quiz.")
+                st.rerun()
 
-# 3. Review, Edit & Save Quiz
-if st.session_state.get("generated_mcqs"):
-    st.divider()
-    st.subheader("3. Review & Edit Questions")
+st.divider()
 
-    edited_mcqs = []
-    for idx, q in enumerate(st.session_state.generated_mcqs):
-        with st.container(border=True):
-            q_text = st.text_input(
-                f"Question {idx + 1}", value=q["question"], key=f"q_{idx}"
-            )
-            opt_col1, opt_col2 = st.columns(2)
-            opt_a = opt_col1.text_input("Option A", value=q["option_a"], key=f"a_{idx}")
-            opt_b = opt_col2.text_input("Option B", value=q["option_b"], key=f"b_{idx}")
-            opt_c = opt_col1.text_input("Option C", value=q["option_c"], key=f"c_{idx}")
-            opt_d = opt_col2.text_input("Option D", value=q["option_d"], key=f"d_{idx}")
+# 3. Google Forms-Style Question Builder
+st.subheader(f"3. Questions ({len(st.session_state.quiz_questions)})")
 
-            letters = ["A", "B", "C", "D"]
-            correct = st.selectbox(
-                "Correct Answer",
-                letters,
-                index=letters.index(q["correct_answer"]),
-                key=f"ans_{idx}",
+add_col1, add_col2 = st.columns([3, 1.5])
+new_q_type = add_col1.selectbox(
+    "Question Type", QUESTION_TYPES, label_visibility="collapsed"
+)
+if add_col2.button("+ Add Question", use_container_width=True, type="primary"):
+    st.session_state.quiz_questions.append(make_empty_question(new_q_type))
+    st.rerun()
+
+if not st.session_state.quiz_questions:
+    st.info("No questions yet. Click '+ Add Question' or auto-generate MCQs above.")
+
+for idx, q in enumerate(st.session_state.quiz_questions):
+    uid = q["uid"]
+
+    with st.container(border=True):
+        # Card header: number, type selector, move up/down, duplicate, delete
+        h1, h2, h3, h4, h5, h6 = st.columns([1.2, 3.2, 0.7, 0.7, 0.7, 0.7])
+        h1.markdown(f"#### Q{idx + 1}")
+
+        selected_type = h2.selectbox(
+            "Type",
+            QUESTION_TYPES,
+            index=QUESTION_TYPES.index(q["type"]),
+            key=f"type_{uid}",
+            label_visibility="collapsed",
+        )
+        q["type"] = selected_type
+
+        if h3.button("↑", key=f"up_{uid}", disabled=(idx == 0), help="Move Up"):
+            qs = st.session_state.quiz_questions
+            qs[idx - 1], qs[idx] = qs[idx], qs[idx - 1]
+            st.rerun()
+
+        if h4.button(
+            "↓",
+            key=f"down_{uid}",
+            disabled=(idx == len(st.session_state.quiz_questions) - 1),
+            help="Move Down",
+        ):
+            qs = st.session_state.quiz_questions
+            qs[idx + 1], qs[idx] = qs[idx], qs[idx + 1]
+            st.rerun()
+
+        if h5.button("⧉", key=f"dup_{uid}", help="Duplicate"):
+            dup = json.loads(json.dumps(q))
+            dup["uid"] = uuid.uuid4().hex[:8]
+            st.session_state.quiz_questions.insert(idx + 1, dup)
+            st.rerun()
+
+        if h6.button("✕", key=f"del_{uid}", help="Remove Question"):
+            st.session_state.quiz_questions.pop(idx)
+            st.rerun()
+
+        # Question prompt
+        q["question"] = st.text_input(
+            "Question",
+            value=q["question"],
+            placeholder="Enter your question here...",
+            key=f"qtext_{uid}",
+        )
+
+        # Type-specific controls
+        if selected_type in OPTION_BASED_TYPES:
+            st.caption("Options")
+            updated_options = []
+            for o_idx, opt_val in enumerate(q["options"]):
+                oc1, oc2 = st.columns([6, 0.8])
+                val = oc1.text_input(
+                    f"Option {o_idx + 1}",
+                    value=opt_val,
+                    key=f"opt_{uid}_{o_idx}",
+                    label_visibility="collapsed",
+                    placeholder=f"Option {o_idx + 1}",
+                )
+                updated_options.append(val)
+                if len(q["options"]) > 2 and oc2.button(
+                    "✕", key=f"delopt_{uid}_{o_idx}", help="Remove option"
+                ):
+                    q["options"].pop(o_idx)
+                    st.rerun()
+
+            q["options"] = updated_options
+
+            if st.button("+ Add Option", key=f"addopt_{uid}"):
+                q["options"].append(f"Option {len(q['options']) + 1}")
+                st.rerun()
+
+            valid_opts = [o for o in q["options"] if o.strip()]
+            if valid_opts:
+                if selected_type == "Checkboxes (Multi-Select)":
+                    default_multi = [
+                        a for a in q.get("correct_answers", []) if a in valid_opts
+                    ]
+                    q["correct_answers"] = st.multiselect(
+                        "Correct Answer(s)",
+                        valid_opts,
+                        default=default_multi,
+                        key=f"ans_multi_{uid}",
+                    )
+                else:
+                    ans_choices = ["(No answer key)"] + valid_opts
+                    curr_ans = q.get("correct_answer", "")
+                    ans_index = ans_choices.index(curr_ans) if curr_ans in ans_choices else 0
+                    chosen = st.selectbox(
+                        "Correct Answer",
+                        ans_choices,
+                        index=ans_index,
+                        key=f"ans_single_{uid}",
+                    )
+                    q["correct_answer"] = "" if chosen == "(No answer key)" else chosen
+
+        elif selected_type == "Fill in the Blank / Short Answer":
+            q["correct_answer"] = st.text_input(
+                "Correct Answer (for auto-grading, optional)",
+                value=q.get("correct_answer", ""),
+                placeholder="Exact expected answer...",
+                key=f"short_ans_{uid}",
             )
 
-            edited_mcqs.append(
-                {
-                    "question": q_text,
-                    "option_a": opt_a,
-                    "option_b": opt_b,
-                    "option_c": opt_c,
-                    "option_d": opt_d,
-                    "correct_answer": correct,
-                }
+        elif selected_type == "Paragraph":
+            q["correct_answer"] = st.text_area(
+                "Reference Answer / Grading Key (optional)",
+                value=q.get("correct_answer", ""),
+                height=80,
+                placeholder="Optional model answer for teacher review...",
+                key=f"para_ans_{uid}",
             )
 
-    if st.button(
-        "Save Quiz to Database",
-        type="primary",
-        use_container_width=True,
-        disabled=not is_valid_schedule,
-    ):
-        current_ist = get_current_ist()
-        if not quiz_name.strip():
-            st.error("Please enter a quiz name.")
-        elif scheduled_dt <= current_ist:
-            st.error(
-                f"Scheduled date and time must be after {current_ist.strftime('%d %b %Y, %I:%M %p')} IST."
+        elif selected_type == "Linear Scale":
+            sc1, sc2 = st.columns(2)
+            q["scale_min"] = sc1.selectbox(
+                "From",
+                [0, 1],
+                index=[0, 1].index(q.get("scale_min", 1)),
+                key=f"smin_{uid}",
             )
-        else:
-            save_quiz_to_excel(
-                quiz_name.strip(), int(duration_mins), scheduled_dt, edited_mcqs
+            q["scale_max"] = sc2.selectbox(
+                "To",
+                list(range(2, 11)),
+                index=list(range(2, 11)).index(q.get("scale_max", 5)),
+                key=f"smax_{uid}",
             )
-            st.session_state.pop("generated_mcqs", None)
-            st.session_state.pop("sched_date", None)
-            st.session_state.pop("sched_time", None)
-            st.success(f"Quiz '{quiz_name.strip()}' saved!")
-            st.switch_page("teacher.py")
+            sl1, sl2 = st.columns(2)
+            q["scale_min_label"] = sl1.text_input(
+                "Low label (optional)",
+                value=q.get("scale_min_label", ""),
+                placeholder="e.g., Strongly Disagree",
+                key=f"sminl_{uid}",
+            )
+            q["scale_max_label"] = sl2.text_input(
+                "High label (optional)",
+                value=q.get("scale_max_label", ""),
+                placeholder="e.g., Strongly Agree",
+                key=f"smaxl_{uid}",
+            )
+
+        elif selected_type == "Rating":
+            rc1, rc2 = st.columns(2)
+            q["rating_max"] = rc1.selectbox(
+                "Max Rating",
+                list(range(3, 11)),
+                index=list(range(3, 11)).index(q.get("rating_max", 5)),
+                key=f"rmax_{uid}",
+            )
+            icons = ["Star ⭐", "Heart ❤️", "Thumbs Up 👍"]
+            q["rating_icon"] = rc2.selectbox(
+                "Icon Style",
+                icons,
+                index=icons.index(q.get("rating_icon", "Star ⭐")),
+                key=f"ricon_{uid}",
+            )
+
+        elif selected_type == "Date":
+            st.caption("Students will pick a calendar date.")
+            q["correct_answer"] = st.text_input(
+                "Expected Date (optional, YYYY-MM-DD)",
+                value=q.get("correct_answer", ""),
+                key=f"date_ans_{uid}",
+            )
+
+        elif selected_type == "Time":
+            st.caption("Students will pick a time (HH:MM).")
+            q["correct_answer"] = st.text_input(
+                "Expected Time (optional, HH:MM)",
+                value=q.get("correct_answer", ""),
+                key=f"time_ans_{uid}",
+            )
+
+        # Card footer: points & required toggle
+        f1, f2 = st.columns([1.5, 4])
+        q["points"] = f1.number_input(
+            "Points",
+            min_value=0,
+            max_value=100,
+            value=int(q.get("points", 0)),
+            key=f"pts_{uid}",
+        )
+        f2.write("")
+        q["required"] = f2.toggle(
+            "Required",
+            value=bool(q.get("required", True)),
+            key=f"req_{uid}",
+        )
+
+# 4. Save Quiz
+st.divider()
+total_marks = sum(int(q.get("points", 0)) for q in st.session_state.quiz_questions)
+st.caption(
+    f"Total Questions: {len(st.session_state.quiz_questions)}  |  Total Points: {total_marks}"
+)
+
+if st.button(
+    "Save Quiz to Database",
+    type="primary",
+    use_container_width=True,
+    disabled=(not is_valid_schedule or len(st.session_state.quiz_questions) == 0),
+):
+    current_ist = get_current_ist()
+    empty_questions = [
+        i + 1
+        for i, q in enumerate(st.session_state.quiz_questions)
+        if not q["question"].strip()
+    ]
+
+    if not quiz_name.strip():
+        st.error("Please enter a quiz name.")
+    elif scheduled_dt <= current_ist:
+        st.error(
+            f"Scheduled date and time must be after {current_ist.strftime('%d %b %Y, %I:%M %p')} IST."
+        )
+    elif empty_questions:
+        st.error(f"Question(s) {empty_questions} have empty question text.")
+    else:
+        save_quiz_to_excel(
+            quiz_name.strip(),
+            int(duration_mins),
+            scheduled_dt,
+            st.session_state.quiz_questions,
+        )
+        st.session_state.pop("quiz_questions", None)
+        st.session_state.pop("sched_date", None)
+        st.session_state.pop("sched_time", None)
+        st.success(f"Quiz '{quiz_name.strip()}' saved!")
+        st.switch_page("teacher.py")
