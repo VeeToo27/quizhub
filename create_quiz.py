@@ -1,7 +1,8 @@
 import os
 import random
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import pandas as pd
 import streamlit as st
 
@@ -46,8 +47,16 @@ STOPWORDS = {
 }
 
 
+def get_current_ist():
+    try:
+        return datetime.now(ZoneInfo("Asia/Kolkata")).replace(tzinfo=None)
+    except ZoneInfoNotFoundError:
+        return (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).replace(
+            tzinfo=None
+        )
+
+
 def generate_mcqs_offline(source_text, num_questions):
-    # Clean whitespace and split into sentences
     cleaned = re.sub(r"\s+", " ", source_text).strip()
     sentences = [
         s.strip()
@@ -58,7 +67,6 @@ def generate_mcqs_offline(source_text, num_questions):
     if not sentences:
         return []
 
-    # Build global pools of keywords and numbers from the text
     all_words = re.findall(r"\b[A-Za-z][A-Za-z-]{3,}\b", cleaned)
     word_pool = []
     seen_lower = set()
@@ -77,14 +85,12 @@ def generate_mcqs_offline(source_text, num_questions):
         if len(mcqs) >= num_questions:
             break
 
-        # Find candidate keywords in this sentence
         sent_numbers = re.findall(r"\b\d+(?:\.\d+)?%?\b", sentence)
         sent_words = [
             w for w in re.findall(r"\b[A-Za-z][A-Za-z-]{3,}\b", sentence)
             if w.lower() not in STOPWORDS
         ]
 
-        # Prioritize capitalized mid-sentence terms, longer words, or numbers
         first_word = sentence.split()[0]
         proper_nouns = [w for w in sent_words if w[0].isupper() and w != first_word]
         long_words = sorted(sent_words, key=len, reverse=True)
@@ -102,13 +108,11 @@ def generate_mcqs_offline(source_text, num_questions):
         else:
             continue
 
-        # Pick 3 distractors
         distractors = []
         if is_number:
             candidates = [n for n in number_pool if n != target]
             random.shuffle(candidates)
             distractors = candidates[:3]
-            # Generate nearby numbers if text lacks enough numeric distractors
             base_num = re.sub(r"[^\d.]", "", target)
             suffix = "%" if target.endswith("%") else ""
             if base_num:
@@ -120,7 +124,11 @@ def generate_mcqs_offline(source_text, num_questions):
                     if len(distractors) >= 3:
                         break
                     cand_val = max(0, val + off)
-                    cand_str = f"{int(cand_val)}{suffix}" if is_int else f"{cand_val:.1f}{suffix}"
+                    cand_str = (
+                        f"{int(cand_val)}{suffix}"
+                        if is_int
+                        else f"{cand_val:.1f}{suffix}"
+                    )
                     if cand_str != target and cand_str not in distractors:
                         distractors.append(cand_str)
         else:
@@ -139,7 +147,6 @@ def generate_mcqs_offline(source_text, num_questions):
         if len(distractors) < 3:
             continue
 
-        # Create blanked question
         question_text = re.sub(
             rf"\b{re.escape(target)}\b", "______", sentence, count=1
         )
@@ -199,7 +206,9 @@ def save_quiz_to_excel(quiz_name, duration_mins, scheduled_dt, mcqs):
             }
         existing_quizzes = sheets.get(QUIZ_SHEET, pd.DataFrame())
         existing_questions = sheets.get(QUESTIONS_SHEET, pd.DataFrame())
-        sheets[QUIZ_SHEET] = pd.concat([existing_quizzes, new_quiz_row], ignore_index=True)
+        sheets[QUIZ_SHEET] = pd.concat(
+            [existing_quizzes, new_quiz_row], ignore_index=True
+        )
         sheets[QUESTIONS_SHEET] = pd.concat(
             [existing_questions, new_questions_df], ignore_index=True
         )
@@ -220,31 +229,49 @@ with col_back:
     st.write("")
     if st.button("← Back", use_container_width=True):
         st.session_state.pop("generated_mcqs", None)
+        st.session_state.pop("sched_date", None)
+        st.session_state.pop("sched_time", None)
         st.switch_page("teacher.py")
 with col_title:
     st.title("Create Quiz")
 
 st.divider()
 
-# 1. Quiz Details & Schedule
+# 1. Quiz Details & Schedule (IST)
 st.subheader("1. Quiz Details")
 
-now = datetime.now()
-default_dt = now + timedelta(minutes=15)
+now = get_current_ist()
+default_dt = (now + timedelta(minutes=15)).replace(second=0, microsecond=0)
+
+if "sched_date" not in st.session_state or st.session_state.sched_date < now.date():
+    st.session_state.sched_date = default_dt.date()
+if "sched_time" not in st.session_state:
+    st.session_state.sched_time = default_dt.time()
 
 quiz_name = st.text_input("Quiz Name", placeholder="e.g., Chapter 3 - Thermodynamics")
 duration_mins = st.number_input("Time Given (minutes)", min_value=1, value=30)
 
+st.caption(f"Current Date & Time (IST): {now.strftime('%d %b %Y, %I:%M %p')}")
+
 c1, c2 = st.columns(2)
 sched_date = c1.date_input(
     "Scheduled Date",
-    value=default_dt.date(),
     min_value=now.date(),
+    key="sched_date",
 )
 sched_time = c2.time_input(
     "Scheduled Time",
-    value=default_dt.time(),
+    step=timedelta(minutes=1),
+    key="sched_time",
 )
+
+scheduled_dt = datetime.combine(sched_date, sched_time)
+is_valid_schedule = scheduled_dt > now
+
+if not is_valid_schedule:
+    st.error(
+        f"Scheduled date and time must be after the current time ({now.strftime('%d %b %Y, %I:%M %p')} IST)."
+    )
 
 st.divider()
 
@@ -264,7 +291,9 @@ if uploaded_file is not None:
 elif pasted_text.strip():
     source_text = pasted_text.strip()
 
-num_mcqs = st.number_input("Number of MCQs to generate", min_value=1, max_value=50, value=5)
+num_mcqs = st.number_input(
+    "Number of MCQs to generate", min_value=1, max_value=50, value=5
+)
 
 if st.button("Generate MCQs", type="primary"):
     if not source_text:
@@ -272,7 +301,9 @@ if st.button("Generate MCQs", type="primary"):
     else:
         mcqs = generate_mcqs_offline(source_text, int(num_mcqs))
         if not mcqs:
-            st.error("Not enough sentences or keywords in the text. Paste a longer passage.")
+            st.error(
+                "Not enough sentences or keywords in the text. Paste a longer passage."
+            )
         else:
             st.session_state.generated_mcqs = mcqs
             if len(mcqs) < int(num_mcqs):
@@ -290,7 +321,9 @@ if st.session_state.get("generated_mcqs"):
     edited_mcqs = []
     for idx, q in enumerate(st.session_state.generated_mcqs):
         with st.container(border=True):
-            q_text = st.text_input(f"Question {idx + 1}", value=q["question"], key=f"q_{idx}")
+            q_text = st.text_input(
+                f"Question {idx + 1}", value=q["question"], key=f"q_{idx}"
+            )
             opt_col1, opt_col2 = st.columns(2)
             opt_a = opt_col1.text_input("Option A", value=q["option_a"], key=f"a_{idx}")
             opt_b = opt_col2.text_input("Option B", value=q["option_b"], key=f"b_{idx}")
@@ -316,14 +349,25 @@ if st.session_state.get("generated_mcqs"):
                 }
             )
 
-    if st.button("Save Quiz to Database", type="primary", use_container_width=True):
-        scheduled_dt = datetime.combine(sched_date, sched_time)
+    if st.button(
+        "Save Quiz to Database",
+        type="primary",
+        use_container_width=True,
+        disabled=not is_valid_schedule,
+    ):
+        current_ist = get_current_ist()
         if not quiz_name.strip():
             st.error("Please enter a quiz name.")
-        elif scheduled_dt <= datetime.now():
-            st.error("Scheduled date and time must be after the current date and time.")
+        elif scheduled_dt <= current_ist:
+            st.error(
+                f"Scheduled date and time must be after {current_ist.strftime('%d %b %Y, %I:%M %p')} IST."
+            )
         else:
-            save_quiz_to_excel(quiz_name.strip(), int(duration_mins), scheduled_dt, edited_mcqs)
+            save_quiz_to_excel(
+                quiz_name.strip(), int(duration_mins), scheduled_dt, edited_mcqs
+            )
             st.session_state.pop("generated_mcqs", None)
+            st.session_state.pop("sched_date", None)
+            st.session_state.pop("sched_time", None)
             st.success(f"Quiz '{quiz_name.strip()}' saved!")
             st.switch_page("teacher.py")
