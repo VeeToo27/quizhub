@@ -24,47 +24,27 @@ if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
     st.session_state.role = None
 
+# Redirect if already logged in
+if st.session_state.logged_in:
+    if st.session_state.role == "teacher":
+        st.switch_page("pages/teacher.py")
+    elif st.session_state.role == "student":
+        st.switch_page("pages/student.py")
 
-def logout():
-    st.session_state.logged_in = False
-    st.session_state.role = None
-    st.rerun()
+# Login form
+st.title("Login")
+with st.form("login_form"):
+    username = st.text_input("Username")
+    password = st.text_input("Password", type="password")
+    submit = st.form_submit_button("Login")
 
-
-def login_page():
-    st.title("Login")
-    with st.form("login_form"):
-        username = st.text_input("Username")
-        password = st.text_input("Password", type="password")
-        submit = st.form_submit_button("Login")
-
-        if submit:
-            if username in USERS and USERS[username] == password:
-                st.session_state.logged_in = True
-                st.session_state.role = username
-                st.rerun()
-            else:
-                st.error("Invalid username or password.")
-
-
-def teacher_dashboard():
-    st.title("Teacher Dashboard")
-    st.write("Welcome, Teacher!")
-    if st.button("Logout"):
-        logout()
-
-
-def student_dashboard():
-    st.title("Student Dashboard")
-    st.write("Welcome, Student!")
-    if st.button("Logout"):
-        logout()
-
-
-# Page routing
-if not st.session_state.logged_in:
-    login_page()
-elif st.session_state.role == "teacher":
-    teacher_dashboard()
-elif st.session_state.role == "student":
-    student_dashboard()
+    if submit:
+        if username in USERS and USERS[username] == password:
+            st.session_state.logged_in = True
+            st.session_state.role = username
+            if username == "teacher":
+                st.switch_page("pages/teacher.py")
+            elif username == "student":
+                st.switch_page("pages/student.py")
+        else:
+            st.error("Invalid username or password.")
