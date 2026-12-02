@@ -5,7 +5,7 @@ import streamlit as st
 
 # Redirect if not logged in as teacher
 if not st.session_state.get("logged_in") or st.session_state.get("role") != "teacher":
-    st.switch_page("streamlit_app.py")
+    st.rerun()
 
 # Hide sidebar
 st.markdown(
@@ -81,7 +81,7 @@ with col_logout:
     if st.button("Logout", use_container_width=True):
         st.session_state.logged_in = False
         st.session_state.role = None
-        st.switch_page("streamlit_app.py")
+        st.rerun()
 
 # Create quiz form
 if st.session_state.get("show_create_quiz", False):
