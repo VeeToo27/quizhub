@@ -25,6 +25,7 @@ st.markdown(
 
 DB_FILE = "database.xlsx"
 QUIZ_SHEET = "Quizzes"
+QUESTIONS_SHEET = "Questions"
 RESULTS_SHEET = "Results"
 
 
@@ -68,6 +69,28 @@ def load_results():
     if not df.empty and "marks" in df.columns:
         df["marks"] = pd.to_numeric(df["marks"], errors="coerce")
     return df
+
+
+def delete_quiz_from_db(quiz_name):
+    """Deletes the quiz and its associated questions and results from database.xlsx."""
+    if not os.path.exists(DB_FILE):
+        return
+
+    with pd.ExcelFile(DB_FILE) as xls:
+        sheets = {
+            name: pd.read_excel(xls, sheet_name=name) for name in xls.sheet_names
+        }
+
+    for sheet_name in [QUIZ_SHEET, QUESTIONS_SHEET, RESULTS_SHEET]:
+        if sheet_name in sheets and not sheets[sheet_name].empty:
+            if "quiz_name" in sheets[sheet_name].columns:
+                sheets[sheet_name] = sheets[sheet_name][
+                    sheets[sheet_name]["quiz_name"].astype(str) != str(quiz_name)
+                ]
+
+    with pd.ExcelWriter(DB_FILE, engine="openpyxl") as writer:
+        for name, sheet_df in sheets.items():
+            sheet_df.to_excel(writer, sheet_name=name, index=False)
 
 
 def render_quiz_analytics(quiz_name, results_df, total_marks=None):
@@ -221,9 +244,11 @@ def render_quiz_analytics(quiz_name, results_df, total_marks=None):
         st.dataframe(bottom5_display, use_container_width=True)
 
 
-# Track currently opened quiz
+# Session state tracking
 if "selected_quiz" not in st.session_state:
     st.session_state.selected_quiz = None
+if "confirm_delete_quiz" not in st.session_state:
+    st.session_state.confirm_delete_quiz = None
 
 # Header bar
 col_title, col_create, col_logout = st.columns([5, 2, 1.5])
@@ -242,11 +267,12 @@ with col_logout:
         st.session_state.logged_in = False
         st.session_state.role = None
         st.session_state.selected_quiz = None
+        st.session_state.confirm_delete_quiz = None
         st.rerun()
 
 st.divider()
 
-# Existing quizzes: Upcoming (soonest first) -> Past (latest to oldest)
+# Existing quizzes: Currently in Progress -> To Be Completed -> Completed
 st.subheader("Quizzes")
 st.caption("Click a quiz to view or hide class statistics, performers, and graphs.")
 
@@ -257,20 +283,43 @@ if df.empty:
     st.info("No quizzes found in database.xlsx.")
 else:
     now = get_current_ist()
+    df = df.copy()
+    df["duration_clean"] = pd.to_numeric(df["duration_mins"], errors="coerce").fillna(30)
+    df["end_time"] = df["scheduled_time"] + pd.to_timedelta(
+        df["duration_clean"], unit="m"
+    )
 
-    upcoming = df[df["scheduled_time"] >= now].sort_values(
+    in_progress = df[
+        (df["scheduled_time"] <= now) & (df["end_time"] > now)
+    ].sort_values("scheduled_time", ascending=True)
+
+    to_be_completed = df[df["scheduled_time"] > now].sort_values(
         "scheduled_time", ascending=True
     )
-    past = df[df["scheduled_time"] < now].sort_values(
+
+    completed = df[df["end_time"] <= now].sort_values(
         "scheduled_time", ascending=False
     )
+
     unscheduled = df[df["scheduled_time"].isna()]
-    ordered_quizzes = pd.concat([upcoming, past, unscheduled], ignore_index=True)
+
+    ordered_quizzes = pd.concat(
+        [in_progress, to_be_completed, completed, unscheduled], ignore_index=True
+    )
 
     for idx, row in ordered_quizzes.iterrows():
-        quiz_name = row["quiz_name"]
-        is_upcoming = pd.notna(row["scheduled_time"]) and row["scheduled_time"] >= now
-        status = "Upcoming" if is_upcoming else "Completed"
+        quiz_name = str(row["quiz_name"])
+        sched_time = row["scheduled_time"]
+        end_time = row["end_time"]
+
+        if pd.notna(sched_time) and sched_time <= now < end_time:
+            status = "🟢 Currently in Progress"
+        elif pd.notna(sched_time) and sched_time > now:
+            status = "⏳ To Be Completed"
+        elif pd.notna(sched_time):
+            status = "✅ Completed"
+        else:
+            status = "⚪ Unscheduled"
 
         # Use avg_marks from Quizzes sheet, or compute live from Results sheet
         avg_val = row.get("avg_marks")
@@ -286,8 +335,8 @@ else:
             else "N/A"
         )
         sched_display = (
-            row["scheduled_time"].strftime("%d %b %Y, %I:%M %p")
-            if pd.notna(row["scheduled_time"])
+            sched_time.strftime("%d %b %Y, %I:%M %p")
+            if pd.notna(sched_time)
             else "Not scheduled"
         )
 
@@ -295,7 +344,7 @@ else:
         arrow = "▲" if is_open else "▼"
 
         with st.container(border=True):
-            top_left, top_right = st.columns([4.5, 1])
+            top_left, top_status, top_del = st.columns([3.8, 1.7, 0.9])
 
             # Pressing the quiz button toggles analytics open/closed
             if top_left.button(
@@ -306,7 +355,41 @@ else:
                 st.session_state.selected_quiz = None if is_open else quiz_name
                 st.rerun()
 
-            top_right.markdown(f"**{status}**")
+            top_status.markdown(f"**{status}**")
+
+            if top_del.button(
+                "🗑️ Delete",
+                key=f"del_btn_{idx}_{quiz_name}",
+                use_container_width=True,
+            ):
+                st.session_state.confirm_delete_quiz = quiz_name
+                st.rerun()
+
+            # Two-step delete confirmation
+            if st.session_state.confirm_delete_quiz == quiz_name:
+                st.warning(
+                    f"Delete **{quiz_name}** along with all its questions and student results?"
+                )
+                c_yes, c_no = st.columns(2)
+                if c_yes.button(
+                    "Confirm Delete",
+                    key=f"confirm_del_{idx}_{quiz_name}",
+                    type="primary",
+                    use_container_width=True,
+                ):
+                    delete_quiz_from_db(quiz_name)
+                    if st.session_state.selected_quiz == quiz_name:
+                        st.session_state.selected_quiz = None
+                    st.session_state.confirm_delete_quiz = None
+                    st.rerun()
+
+                if c_no.button(
+                    "Cancel",
+                    key=f"cancel_del_{idx}_{quiz_name}",
+                    use_container_width=True,
+                ):
+                    st.session_state.confirm_delete_quiz = None
+                    st.rerun()
 
             m1, m2, m3 = st.columns(3)
             m1.metric("Class Average Marks", avg_display)
