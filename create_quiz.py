@@ -1,3 +1,4 @@
+import io
 import os
 import random
 import re
@@ -54,6 +55,48 @@ def get_current_ist():
         return (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).replace(
             tzinfo=None
         )
+
+
+def extract_text_from_file(uploaded_file):
+    ext = os.path.splitext(uploaded_file.name)[1].lower()
+    raw_bytes = uploaded_file.getvalue()
+
+    if ext == ".txt":
+        return raw_bytes.decode("utf-8", errors="ignore")
+
+    if ext == ".pdf":
+        from pypdf import PdfReader
+
+        reader = PdfReader(io.BytesIO(raw_bytes))
+        pages_text = [page.extract_text() or "" for page in reader.pages]
+        return "\n".join(pages_text).strip()
+
+    if ext == ".pptx":
+        from pptx import Presentation
+
+        prs = Presentation(io.BytesIO(raw_bytes))
+        slides_text = []
+        for slide in prs.slides:
+            for shape in slide.shapes:
+                if shape.has_text_frame:
+                    slides_text.append(shape.text_frame.text)
+                if shape.has_table:
+                    for row in shape.table.rows:
+                        row_text = " ".join(
+                            cell.text.strip() for cell in row.cells if cell.text.strip()
+                        )
+                        if row_text:
+                            slides_text.append(row_text)
+        return "\n".join(slides_text).strip()
+
+    if ext in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
+        from PIL import Image
+        import pytesseract
+
+        image = Image.open(io.BytesIO(raw_bytes))
+        return pytesseract.image_to_string(image).strip()
+
+    return ""
 
 
 def generate_mcqs_offline(source_text, num_questions):
@@ -275,10 +318,13 @@ if not is_valid_schedule:
 
 st.divider()
 
-# 2. Generate MCQs Offline
-st.subheader("2. Generate MCQs from Text")
+# 2. Upload File or Paste Text
+st.subheader("2. Generate MCQs from File or Text")
 
-uploaded_file = st.file_uploader("Upload a text file (.txt)", type=["txt"])
+uploaded_file = st.file_uploader(
+    "Upload a file (PDF, PPTX, TXT, or Image)",
+    type=["pdf", "pptx", "txt", "png", "jpg", "jpeg", "webp", "bmp"],
+)
 pasted_text = st.text_area(
     "Or paste study material / text here",
     height=150,
@@ -287,7 +333,16 @@ pasted_text = st.text_area(
 
 source_text = ""
 if uploaded_file is not None:
-    source_text = uploaded_file.getvalue().decode("utf-8", errors="ignore")
+    try:
+        with st.spinner(f"Extracting text from {uploaded_file.name}..."):
+            source_text = extract_text_from_file(uploaded_file)
+        if source_text:
+            with st.expander("Preview Extracted Text"):
+                st.text(source_text[:3000])
+        else:
+            st.warning("No readable text found in the uploaded file.")
+    except Exception as e:
+        st.error(f"Failed to extract text: {e}")
 elif pasted_text.strip():
     source_text = pasted_text.strip()
 
@@ -297,18 +352,18 @@ num_mcqs = st.number_input(
 
 if st.button("Generate MCQs", type="primary"):
     if not source_text:
-        st.error("Upload a .txt file or paste text first.")
+        st.error("Upload a supported file or paste text first.")
     else:
         mcqs = generate_mcqs_offline(source_text, int(num_mcqs))
         if not mcqs:
             st.error(
-                "Not enough sentences or keywords in the text. Paste a longer passage."
+                "Not enough sentences or keywords in the extracted text. Provide more content."
             )
         else:
             st.session_state.generated_mcqs = mcqs
             if len(mcqs) < int(num_mcqs):
                 st.warning(
-                    f"Generated {len(mcqs)} MCQs (the text did not have enough unique sentences for {int(num_mcqs)})."
+                    f"Generated {len(mcqs)} MCQs (not enough unique sentences for {int(num_mcqs)})."
                 )
             else:
                 st.success(f"Generated {len(mcqs)} MCQs.")
