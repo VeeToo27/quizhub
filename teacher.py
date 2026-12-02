@@ -1,5 +1,4 @@
 import os
-from datetime import datetime, timedelta
 import pandas as pd
 import streamlit as st
 
@@ -36,33 +35,6 @@ def load_quizzes():
     return df
 
 
-def save_new_quiz(quiz_name, duration_mins, scheduled_dt):
-    new_row = pd.DataFrame(
-        [
-            {
-                "quiz_name": quiz_name,
-                "avg_marks": None,
-                "duration_mins": duration_mins,
-                "scheduled_time": scheduled_dt,
-            }
-        ]
-    )
-
-    if os.path.exists(DB_FILE):
-        with pd.ExcelFile(DB_FILE) as xls:
-            sheets = {
-                name: pd.read_excel(xls, sheet_name=name) for name in xls.sheet_names
-            }
-        existing = sheets.get(QUIZ_SHEET, pd.DataFrame())
-        sheets[QUIZ_SHEET] = pd.concat([existing, new_row], ignore_index=True)
-    else:
-        sheets = {QUIZ_SHEET: new_row}
-
-    with pd.ExcelWriter(DB_FILE, engine="openpyxl") as writer:
-        for name, sheet_df in sheets.items():
-            sheet_df.to_excel(writer, sheet_name=name, index=False)
-
-
 # Header bar
 col_title, col_create, col_logout = st.columns([5, 2, 1.5])
 
@@ -72,9 +44,7 @@ with col_title:
 with col_create:
     st.write("")
     if st.button("+ Create Quiz", use_container_width=True, type="primary"):
-        st.session_state.show_create_quiz = not st.session_state.get(
-            "show_create_quiz", False
-        )
+        st.switch_page("create_quiz.py")
 
 with col_logout:
     st.write("")
@@ -82,38 +52,6 @@ with col_logout:
         st.session_state.logged_in = False
         st.session_state.role = None
         st.rerun()
-
-# Create quiz form
-if st.session_state.get("show_create_quiz", False):
-    now = datetime.now()
-    default_dt = now + timedelta(minutes=15)
-
-    with st.form("create_quiz_form"):
-        st.subheader("Create New Quiz")
-        quiz_name = st.text_input("Quiz Name")
-        duration_mins = st.number_input("Time Given (minutes)", min_value=1, value=30)
-        c1, c2 = st.columns(2)
-        sched_date = c1.date_input(
-            "Scheduled Date",
-            value=default_dt.date(),
-            min_value=now.date(),
-        )
-        sched_time = c2.time_input(
-            "Scheduled Time",
-            value=default_dt.time(),
-        )
-
-        if st.form_submit_button("Save Quiz"):
-            scheduled_dt = datetime.combine(sched_date, sched_time)
-            if not quiz_name.strip():
-                st.error("Please enter a quiz name.")
-            elif scheduled_dt <= datetime.now():
-                st.error("Scheduled date and time must be after the current date and time.")
-            else:
-                save_new_quiz(quiz_name.strip(), int(duration_mins), scheduled_dt)
-                st.session_state.show_create_quiz = False
-                st.success(f"Quiz '{quiz_name.strip()}' created.")
-                st.rerun()
 
 st.divider()
 
