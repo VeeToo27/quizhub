@@ -26,9 +26,9 @@ if "logged_in" not in st.session_state:
 
 # Redirect if already logged in
 if st.session_state.logged_in:
-    if st.session_state.role == "teacher":
+    if st.session_state.role == "quizhub/teacher":
         st.switch_page("teacher.py")
-    elif st.session_state.role == "student":
+    elif st.session_state.role == "quizhub/student":
         st.switch_page("student.py")
 
 # Login form
@@ -43,8 +43,8 @@ with st.form("login_form"):
             st.session_state.logged_in = True
             st.session_state.role = username
             if username == "teacher":
-                st.switch_page("teacher.py")
+                st.switch_page("quizhub/teacher.py")
             elif username == "student":
-                st.switch_page("student.py")
+                st.switch_page("quizhub/student.py")
         else:
             st.error("Invalid username or password.")
