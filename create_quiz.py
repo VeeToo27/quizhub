@@ -1,10 +1,9 @@
-import json
 import os
+import random
+import re
 from datetime import datetime, timedelta
 import pandas as pd
 import streamlit as st
-from google import genai
-from google.genai import types
 
 # Redirect if not logged in as teacher
 if not st.session_state.get("logged_in") or st.session_state.get("role") != "teacher":
@@ -28,39 +27,141 @@ DB_FILE = "database.xlsx"
 QUIZ_SHEET = "Quizzes"
 QUESTIONS_SHEET = "Questions"
 
+STOPWORDS = {
+    "about", "above", "after", "again", "against", "almost", "along", "also",
+    "although", "always", "among", "another", "around", "because", "become",
+    "before", "being", "below", "between", "both", "cannot", "could", "during",
+    "each", "either", "enough", "every", "first", "found", "from", "further",
+    "given", "great", "have", "having", "hence", "here", "however", "into",
+    "itself", "just", "known", "large", "later", "least", "less", "like",
+    "likely", "made", "make", "many", "might", "more", "most", "much", "must",
+    "near", "never", "next", "none", "often", "only", "other", "others",
+    "over", "part", "perhaps", "place", "quite", "rather", "really", "same",
+    "several", "shall", "should", "shown", "since", "small", "some", "sometimes",
+    "still", "such", "than", "that", "their", "them", "then", "there", "these",
+    "they", "thing", "things", "this", "those", "though", "through", "thus",
+    "time", "today", "together", "under", "until", "upon", "used", "using",
+    "very", "want", "well", "were", "what", "when", "where", "whether", "which",
+    "while", "with", "within", "without", "would", "your",
+}
 
-def get_api_key():
-    if "GEMINI_API_KEY" in st.secrets:
-        return st.secrets["GEMINI_API_KEY"]
-    return os.getenv("GEMINI_API_KEY", "")
 
+def generate_mcqs_offline(source_text, num_questions):
+    # Clean whitespace and split into sentences
+    cleaned = re.sub(r"\s+", " ", source_text).strip()
+    sentences = [
+        s.strip()
+        for s in re.split(r"(?<=[.!?])\s+", cleaned)
+        if len(s.split()) >= 6
+    ]
 
-def generate_mcqs_with_ai(source_text, num_questions, api_key):
-    client = genai.Client(api_key=api_key)
+    if not sentences:
+        return []
 
-    prompt = f"""
-    Generate exactly {num_questions} multiple-choice questions (MCQs) strictly based on the text below.
-    Return a JSON array of objects, where each object has these exact keys:
-    - "question": string
-    - "option_a": string
-    - "option_b": string
-    - "option_c": string
-    - "option_d": string
-    - "correct_answer": string (must be one of "A", "B", "C", or "D")
+    # Build global pools of keywords and numbers from the text
+    all_words = re.findall(r"\b[A-Za-z][A-Za-z-]{3,}\b", cleaned)
+    word_pool = []
+    seen_lower = set()
+    for w in all_words:
+        wl = w.lower()
+        if wl not in STOPWORDS and wl not in seen_lower:
+            seen_lower.add(wl)
+            word_pool.append(w)
 
-    Source Text:
-    {source_text}
-    """
+    number_pool = list(dict.fromkeys(re.findall(r"\b\d+(?:\.\d+)?%?\b", cleaned)))
 
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-        ),
-    )
+    random.shuffle(sentences)
+    mcqs = []
 
-    return json.loads(response.text)
+    for sentence in sentences:
+        if len(mcqs) >= num_questions:
+            break
+
+        # Find candidate keywords in this sentence
+        sent_numbers = re.findall(r"\b\d+(?:\.\d+)?%?\b", sentence)
+        sent_words = [
+            w for w in re.findall(r"\b[A-Za-z][A-Za-z-]{3,}\b", sentence)
+            if w.lower() not in STOPWORDS
+        ]
+
+        # Prioritize capitalized mid-sentence terms, longer words, or numbers
+        first_word = sentence.split()[0]
+        proper_nouns = [w for w in sent_words if w[0].isupper() and w != first_word]
+        long_words = sorted(sent_words, key=len, reverse=True)
+
+        target = None
+        is_number = False
+
+        if proper_nouns:
+            target = random.choice(proper_nouns)
+        elif long_words:
+            target = random.choice(long_words[:3])
+        elif sent_numbers:
+            target = random.choice(sent_numbers)
+            is_number = True
+        else:
+            continue
+
+        # Pick 3 distractors
+        distractors = []
+        if is_number:
+            candidates = [n for n in number_pool if n != target]
+            random.shuffle(candidates)
+            distractors = candidates[:3]
+            # Generate nearby numbers if text lacks enough numeric distractors
+            base_num = re.sub(r"[^\d.]", "", target)
+            suffix = "%" if target.endswith("%") else ""
+            if base_num:
+                val = float(base_num)
+                is_int = "." not in base_num
+                offsets = [-2, -1, 1, 2, 5, 10]
+                random.shuffle(offsets)
+                for off in offsets:
+                    if len(distractors) >= 3:
+                        break
+                    cand_val = max(0, val + off)
+                    cand_str = f"{int(cand_val)}{suffix}" if is_int else f"{cand_val:.1f}{suffix}"
+                    if cand_str != target and cand_str not in distractors:
+                        distractors.append(cand_str)
+        else:
+            same_case = [
+                w for w in word_pool
+                if w.lower() != target.lower() and w[0].isupper() == target[0].isupper()
+            ]
+            other_case = [
+                w for w in word_pool
+                if w.lower() != target.lower() and w not in same_case
+            ]
+            random.shuffle(same_case)
+            random.shuffle(other_case)
+            distractors = (same_case + other_case)[:3]
+
+        if len(distractors) < 3:
+            continue
+
+        # Create blanked question
+        question_text = re.sub(
+            rf"\b{re.escape(target)}\b", "______", sentence, count=1
+        )
+        question_text = f"Fill in the blank: {question_text}"
+
+        options = [target] + distractors
+        random.shuffle(options)
+        letters = ["A", "B", "C", "D"]
+        correct_letter = letters[options.index(target)]
+
+        mcqs.append(
+            {
+                "question": question_text,
+                "option_a": options[0],
+                "option_b": options[1],
+                "option_c": options[2],
+                "option_d": options[3],
+                "correct_answer": correct_letter,
+            }
+        )
+
+    return mcqs
 
 
 def save_quiz_to_excel(quiz_name, duration_mins, scheduled_dt, mcqs):
@@ -147,8 +248,8 @@ sched_time = c2.time_input(
 
 st.divider()
 
-# 2. Generate MCQs with AI
-st.subheader("2. Generate MCQs Using AI")
+# 2. Generate MCQs Offline
+st.subheader("2. Generate MCQs from Text")
 
 uploaded_file = st.file_uploader("Upload a text file (.txt)", type=["txt"])
 pasted_text = st.text_area(
@@ -159,42 +260,61 @@ pasted_text = st.text_area(
 
 source_text = ""
 if uploaded_file is not None:
-    source_text = uploaded_file.read().decode("utf-8", errors="ignore")
+    source_text = uploaded_file.getvalue().decode("utf-8", errors="ignore")
 elif pasted_text.strip():
     source_text = pasted_text.strip()
 
 num_mcqs = st.number_input("Number of MCQs to generate", min_value=1, max_value=50, value=5)
 
-if st.button("Generate MCQs with AI", type="primary"):
-    api_key = get_api_key()
-    if not api_key:
-        st.error("Missing GEMINI_API_KEY. Add it to Streamlit Secrets.")
-    elif not source_text:
+if st.button("Generate MCQs", type="primary"):
+    if not source_text:
         st.error("Upload a .txt file or paste text first.")
     else:
-        with st.spinner("Generating MCQs..."):
-            try:
-                st.session_state.generated_mcqs = generate_mcqs_with_ai(
-                    source_text, int(num_mcqs), api_key
+        mcqs = generate_mcqs_offline(source_text, int(num_mcqs))
+        if not mcqs:
+            st.error("Not enough sentences or keywords in the text. Paste a longer passage.")
+        else:
+            st.session_state.generated_mcqs = mcqs
+            if len(mcqs) < int(num_mcqs):
+                st.warning(
+                    f"Generated {len(mcqs)} MCQs (the text did not have enough unique sentences for {int(num_mcqs)})."
                 )
-                st.success(f"Generated {len(st.session_state.generated_mcqs)} MCQs.")
-            except Exception as e:
-                st.error(f"Failed to generate MCQs: {e}")
+            else:
+                st.success(f"Generated {len(mcqs)} MCQs.")
 
-# 3. Preview & Save Quiz
+# 3. Review, Edit & Save Quiz
 if st.session_state.get("generated_mcqs"):
     st.divider()
-    st.subheader("3. Review Generated Questions")
+    st.subheader("3. Review & Edit Questions")
 
-    mcqs = st.session_state.generated_mcqs
-    for idx, q in enumerate(mcqs, start=1):
+    edited_mcqs = []
+    for idx, q in enumerate(st.session_state.generated_mcqs):
         with st.container(border=True):
-            st.markdown(f"**Q{idx}. {q['question']}**")
-            st.write(f"A. {q['option_a']}")
-            st.write(f"B. {q['option_b']}")
-            st.write(f"C. {q['option_c']}")
-            st.write(f"D. {q['option_d']}")
-            st.markdown(f"**Correct Answer:** `{q['correct_answer']}`")
+            q_text = st.text_input(f"Question {idx + 1}", value=q["question"], key=f"q_{idx}")
+            opt_col1, opt_col2 = st.columns(2)
+            opt_a = opt_col1.text_input("Option A", value=q["option_a"], key=f"a_{idx}")
+            opt_b = opt_col2.text_input("Option B", value=q["option_b"], key=f"b_{idx}")
+            opt_c = opt_col1.text_input("Option C", value=q["option_c"], key=f"c_{idx}")
+            opt_d = opt_col2.text_input("Option D", value=q["option_d"], key=f"d_{idx}")
+
+            letters = ["A", "B", "C", "D"]
+            correct = st.selectbox(
+                "Correct Answer",
+                letters,
+                index=letters.index(q["correct_answer"]),
+                key=f"ans_{idx}",
+            )
+
+            edited_mcqs.append(
+                {
+                    "question": q_text,
+                    "option_a": opt_a,
+                    "option_b": opt_b,
+                    "option_c": opt_c,
+                    "option_d": opt_d,
+                    "correct_answer": correct,
+                }
+            )
 
     if st.button("Save Quiz to Database", type="primary", use_container_width=True):
         scheduled_dt = datetime.combine(sched_date, sched_time)
@@ -203,7 +323,7 @@ if st.session_state.get("generated_mcqs"):
         elif scheduled_dt <= datetime.now():
             st.error("Scheduled date and time must be after the current date and time.")
         else:
-            save_quiz_to_excel(quiz_name.strip(), int(duration_mins), scheduled_dt, mcqs)
+            save_quiz_to_excel(quiz_name.strip(), int(duration_mins), scheduled_dt, edited_mcqs)
             st.session_state.pop("generated_mcqs", None)
             st.success(f"Quiz '{quiz_name.strip()}' saved!")
             st.switch_page("teacher.py")
