@@ -1,6 +1,7 @@
 import streamlit as st
+from notebook_style import apply_notebook_theme
 
-st.set_page_config(page_title="Login Portal", initial_sidebar_state="collapsed")
+apply_notebook_theme("QuizHub — Login Portal", layout="centered")
 
 USERS = {
     "teacher": "123",
@@ -13,11 +14,14 @@ if "logged_in" not in st.session_state:
 
 
 def login_page():
-    st.title("Login")
+    st.title("📓 QuizHub")
+    st.caption("Notebook Exam & Analytics Portal")
+
     with st.form("login_form"):
-        username = st.text_input("Username")
-        password = st.text_input("Password", type="password")
-        submit = st.form_submit_button("Login")
+        st.subheader("Sign In")
+        username = st.text_input("Username", placeholder="teacher or student")
+        password = st.text_input("Password", type="password", placeholder="Enter password")
+        submit = st.form_submit_button("Login", type="primary", use_container_width=True)
 
         if submit:
             if username in USERS and USERS[username] == password:
@@ -29,12 +33,19 @@ def login_page():
 
 
 if not st.session_state.logged_in:
-    pg = st.navigation([st.Page(login_page, title="Login")], position="hidden")
+    pg = st.navigation(
+        [
+            st.Page(login_page, title="Login"),
+            st.Page("notebook_style.py", title="Style", visibility="hidden"),
+        ],
+        position="hidden",
+    )
 elif st.session_state.role == "teacher":
     pg = st.navigation(
         [
             st.Page("teacher.py", title="Teacher"),
             st.Page("create_quiz.py", title="Create Quiz"),
+            st.Page("notebook_style.py", title="Style", visibility="hidden"),
         ],
         position="hidden",
     )
@@ -43,6 +54,7 @@ elif st.session_state.role == "student":
         [
             st.Page("student.py", title="Student"),
             st.Page("giving_quiz.py", title="Giving Quiz"),
+            st.Page("notebook_style.py", title="Style", visibility="hidden"),
         ],
         position="hidden",
     )
