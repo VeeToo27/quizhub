@@ -3,24 +3,12 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import pandas as pd
 import streamlit as st
+from notebook_style import apply_notebook_theme
 
-# Redirect if not logged in as student
+apply_notebook_theme("QuizHub — Student Dashboard", layout="wide")
+
 if not st.session_state.get("logged_in") or st.session_state.get("role") != "student":
     st.rerun()
-
-# Hide sidebar
-st.markdown(
-    """
-    <style>
-        [data-testid="stSidebar"],
-        [data-testid="collapsedControl"],
-        [data-testid="stSidebarCollapsedControl"] {
-            display: none !important;
-        }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
 
 DB_FILE = "database.xlsx"
 QUIZ_SHEET = "Quizzes"
@@ -51,12 +39,16 @@ def load_quizzes():
             )
         df = pd.read_excel(xls, sheet_name=QUIZ_SHEET)
 
+    if df.empty:
+        return pd.DataFrame(
+            columns=["quiz_name", "avg_marks", "duration_mins", "scheduled_time"]
+        )
+
     df["scheduled_time"] = pd.to_datetime(df["scheduled_time"], errors="coerce")
     return df
 
 
 def load_completed_quizzes():
-    """Returns a dict of {quiz_name: (marks, total_marks)} from Results sheet."""
     if not os.path.exists(DB_FILE):
         return {}
 
@@ -99,11 +91,10 @@ def format_score(earned, total):
     return earned_str
 
 
-# Header bar
 col_title, col_logout = st.columns([6, 1.5])
 
 with col_title:
-    st.title("Student Dashboard")
+    st.title("📓 Student Dashboard")
 
 with col_logout:
     st.write("")
@@ -117,7 +108,6 @@ st.divider()
 st.subheader("Quizzes")
 
 
-# Updates every 1 second so the countdown ticks live and unlocks "Start Quiz" at 0
 @st.fragment(run_every="1s")
 def render_quiz_list():
     df = load_quizzes()
@@ -136,7 +126,6 @@ def render_quiz_list():
         df["duration_clean"], unit="m"
     )
 
-    # Order: Live now -> Upcoming (soonest first) -> Past (latest to oldest)
     live = df[
         (df["scheduled_time"] <= now) & (df["end_time"] > now)
     ].sort_values("scheduled_time", ascending=True)
@@ -149,8 +138,6 @@ def render_quiz_list():
     unscheduled = df[df["scheduled_time"].isna()]
 
     ordered_quizzes = pd.concat([live, upcoming, past, unscheduled], ignore_index=True)
-
-    # Identify the next/soonest upcoming quiz for the live countdown
     next_upcoming_name = upcoming.iloc[0]["quiz_name"] if not upcoming.empty else None
 
     for idx, row in ordered_quizzes.iterrows():
