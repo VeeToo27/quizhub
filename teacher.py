@@ -4,24 +4,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import altair as alt
 import pandas as pd
 import streamlit as st
+from notebook_style import apply_notebook_theme
 
-# Redirect if not logged in as teacher
+apply_notebook_theme("QuizHub — Teacher Dashboard", layout="wide")
+
 if not st.session_state.get("logged_in") or st.session_state.get("role") != "teacher":
     st.rerun()
-
-# Hide sidebar
-st.markdown(
-    """
-    <style>
-        [data-testid="stSidebar"],
-        [data-testid="collapsedControl"],
-        [data-testid="stSidebarCollapsedControl"] {
-            display: none !important;
-        }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
 
 DB_FILE = "database.xlsx"
 QUIZ_SHEET = "Quizzes"
@@ -53,6 +41,11 @@ def load_quizzes():
             )
         df = pd.read_excel(xls, sheet_name=QUIZ_SHEET)
 
+    if df.empty:
+        return pd.DataFrame(
+            columns=["quiz_name", "avg_marks", "duration_mins", "scheduled_time"]
+        )
+
     df["scheduled_time"] = pd.to_datetime(df["scheduled_time"], errors="coerce")
     return df
 
@@ -72,7 +65,6 @@ def load_results():
 
 
 def delete_quiz_from_db(quiz_name):
-    """Deletes the quiz and its associated questions and results from database.xlsx."""
     if not os.path.exists(DB_FILE):
         return
 
@@ -102,8 +94,7 @@ def render_quiz_analytics(quiz_name, results_df, total_marks=None):
     if quiz_results.empty:
         st.info(
             "No student submissions found for this quiz yet. "
-            "Once students complete the quiz (saved in the `Results` sheet of `database.xlsx`), "
-            "statistics and graphs will appear here."
+            "Statistics and graphs will appear once students submit their attempts."
         )
         return
 
@@ -118,7 +109,6 @@ def render_quiz_analytics(quiz_name, results_df, total_marks=None):
     q3_val = scores.quantile(0.75)
     iqr_val = q3_val - q1_val
 
-    # --- Key Statistics ---
     st.markdown("#### Class Statistics")
     s1, s2, s3, s4 = st.columns(4)
     s1.metric("Mean (Average)", f"{mean_val:.2f}")
@@ -136,14 +126,13 @@ def render_quiz_analytics(quiz_name, results_df, total_marks=None):
     else:
         s8.metric("Score Range", f"{max_val - min_val:.2f}")
 
-    # --- Graphs ---
     st.markdown("#### Score Distribution & Spread")
     g1, g2 = st.columns([2, 1])
 
     with g1:
         hist = (
             alt.Chart(quiz_results)
-            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, color="#4C78A8")
+            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, color="#3b6998")
             .encode(
                 x=alt.X("marks:Q", bin=alt.Bin(maxbins=12), title="Marks"),
                 y=alt.Y("count():Q", title="Number of Students"),
@@ -167,7 +156,7 @@ def render_quiz_analytics(quiz_name, results_df, total_marks=None):
                 x="value:Q",
                 color=alt.Color(
                     "label:N",
-                    scale=alt.Scale(range=["#E45756", "#54A24B"]),
+                    scale=alt.Scale(range=["#d9534f", "#2e8b57"]),
                     legend=alt.Legend(title="Reference", orient="top"),
                 ),
                 tooltip=["label:N"],
@@ -182,15 +171,12 @@ def render_quiz_analytics(quiz_name, results_df, total_marks=None):
     with g2:
         box = (
             alt.Chart(quiz_results)
-            .mark_boxplot(extent="min-max", size=45, color="#4C78A8")
-            .encode(
-                y=alt.Y("marks:Q", title="Marks"),
-            )
+            .mark_boxplot(extent="min-max", size=45, color="#3b6998")
+            .encode(y=alt.Y("marks:Q", title="Marks"))
             .properties(height=280, title="Score Spread (Box Plot)")
         )
         st.altair_chart(box, use_container_width=True)
 
-    # --- Top 5 & Lowest 5 Performers ---
     st.markdown("#### Top 5 & Lowest 5 Performers")
     top5 = (
         quiz_results[["student_name", "marks"]]
@@ -211,7 +197,7 @@ def render_quiz_analytics(quiz_name, results_df, total_marks=None):
         st.markdown("**Top 5 Performers**")
         top_chart = (
             alt.Chart(top5)
-            .mark_bar(cornerRadiusEnd=4, color="#54A24B")
+            .mark_bar(cornerRadiusEnd=4, color="#2e8b57")
             .encode(
                 x=alt.X("marks:Q", title="Marks"),
                 y=alt.Y("student_name:N", sort="-x", title=None),
@@ -229,7 +215,7 @@ def render_quiz_analytics(quiz_name, results_df, total_marks=None):
         st.markdown("**Lowest 5 Performers**")
         bottom_chart = (
             alt.Chart(bottom5)
-            .mark_bar(cornerRadiusEnd=4, color="#E45756")
+            .mark_bar(cornerRadiusEnd=4, color="#d9534f")
             .encode(
                 x=alt.X("marks:Q", title="Marks"),
                 y=alt.Y("student_name:N", sort="x", title=None),
@@ -244,17 +230,15 @@ def render_quiz_analytics(quiz_name, results_df, total_marks=None):
         st.dataframe(bottom5_display, use_container_width=True)
 
 
-# Session state tracking
 if "selected_quiz" not in st.session_state:
     st.session_state.selected_quiz = None
 if "confirm_delete_quiz" not in st.session_state:
     st.session_state.confirm_delete_quiz = None
 
-# Header bar
 col_title, col_create, col_logout = st.columns([5, 2, 1.5])
 
 with col_title:
-    st.title("Teacher Dashboard")
+    st.title("📓 Teacher Dashboard")
 
 with col_create:
     st.write("")
@@ -271,10 +255,8 @@ with col_logout:
         st.rerun()
 
 st.divider()
-
-# Existing quizzes: Currently in Progress -> To Be Completed -> Completed
 st.subheader("Quizzes")
-st.caption("Click a quiz to view or hide class statistics, performers, and graphs.")
+st.caption("Click a quiz to toggle statistics, performers, and graphs open or closed.")
 
 df = load_quizzes()
 results_df = load_results()
@@ -321,7 +303,6 @@ else:
         else:
             status = "⚪ Unscheduled"
 
-        # Use avg_marks from Quizzes sheet, or compute live from Results sheet
         avg_val = row.get("avg_marks")
         if pd.isna(avg_val) and not results_df.empty:
             q_scores = results_df[results_df["quiz_name"] == quiz_name]["marks"].dropna()
@@ -330,8 +311,8 @@ else:
 
         avg_display = f"{avg_val:.1f}" if pd.notna(avg_val) else "N/A"
         duration_display = (
-            f"{int(row['duration_mins'])} mins"
-            if pd.notna(row["duration_mins"])
+            f"{int(row['duration_clean'])} mins"
+            if pd.notna(row["duration_clean"])
             else "N/A"
         )
         sched_display = (
@@ -346,7 +327,6 @@ else:
         with st.container(border=True):
             top_left, top_status, top_del = st.columns([3.8, 1.7, 0.9])
 
-            # Pressing the quiz button toggles analytics open/closed
             if top_left.button(
                 f"{arrow}  {quiz_name}",
                 key=f"quiz_btn_{idx}_{quiz_name}",
@@ -365,10 +345,9 @@ else:
                 st.session_state.confirm_delete_quiz = quiz_name
                 st.rerun()
 
-            # Two-step delete confirmation
             if st.session_state.confirm_delete_quiz == quiz_name:
                 st.warning(
-                    f"Delete **{quiz_name}** along with all its questions and student results?"
+                    f"Delete **{quiz_name}** along with its questions and results from `database.xlsx`?"
                 )
                 c_yes, c_no = st.columns(2)
                 if c_yes.button(
