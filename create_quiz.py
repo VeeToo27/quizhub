@@ -8,24 +8,12 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import pandas as pd
 import streamlit as st
+from notebook_style import apply_notebook_theme
 
-# Redirect if not logged in as teacher
+apply_notebook_theme("QuizHub — Create Quiz", layout="wide")
+
 if not st.session_state.get("logged_in") or st.session_state.get("role") != "teacher":
     st.rerun()
-
-# Hide sidebar
-st.markdown(
-    """
-    <style>
-        [data-testid="stSidebar"],
-        [data-testid="collapsedControl"],
-        [data-testid="stSidebarCollapsedControl"] {
-            display: none !important;
-        }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
 
 DB_FILE = "database.xlsx"
 QUIZ_SHEET = "Quizzes"
@@ -91,7 +79,9 @@ def make_empty_question(q_type="Multiple Choice (MCQ)"):
         "scale_max_label": "",
         "rating_max": 5,
         "rating_icon": "Star ⭐",
-        "points": 1 if q_type in OPTION_BASED_TYPES | {"Fill in the Blank / Short Answer"} else 0,
+        "points": 1
+        if q_type in OPTION_BASED_TYPES | {"Fill in the Blank / Short Answer"}
+        else 0,
         "required": True,
     }
 
@@ -165,7 +155,8 @@ def generate_mcqs_offline(source_text, num_questions):
 
         sent_numbers = re.findall(r"\b\d+(?:\.\d+)?%?\b", sentence)
         sent_words = [
-            w for w in re.findall(r"\b[A-Za-z][A-Za-z-]{3,}\b", sentence)
+            w
+            for w in re.findall(r"\b[A-Za-z][A-Za-z-]{3,}\b", sentence)
             if w.lower() not in STOPWORDS
         ]
 
@@ -209,11 +200,13 @@ def generate_mcqs_offline(source_text, num_questions):
                         distractors.append(cand_str)
         else:
             same_case = [
-                w for w in word_pool
+                w
+                for w in word_pool
                 if w.lower() != target.lower() and w[0].isupper() == target[0].isupper()
             ]
             other_case = [
-                w for w in word_pool
+                w
+                for w in word_pool
                 if w.lower() != target.lower() and w not in same_case
             ]
             random.shuffle(same_case)
@@ -223,9 +216,7 @@ def generate_mcqs_offline(source_text, num_questions):
         if len(distractors) < 3:
             continue
 
-        question_text = re.sub(
-            rf"\b{re.escape(target)}\b", "______", sentence, count=1
-        )
+        question_text = re.sub(rf"\b{re.escape(target)}\b", "______", sentence, count=1)
         options = [target] + distractors
         random.shuffle(options)
 
@@ -324,11 +315,9 @@ def save_quiz_to_excel(quiz_name, duration_mins, scheduled_dt, questions):
             sheet_df.to_excel(writer, sheet_name=name, index=False)
 
 
-# Initialize session state
 if "quiz_questions" not in st.session_state:
     st.session_state.quiz_questions = []
 
-# Header bar
 col_back, col_title = st.columns([1.2, 6])
 with col_back:
     st.write("")
@@ -338,11 +327,9 @@ with col_back:
         st.session_state.pop("sched_time", None)
         st.switch_page("teacher.py")
 with col_title:
-    st.title("Create Quiz")
+    st.title("📓 Create Quiz")
 
 st.divider()
-
-# 1. Quiz Details & Schedule (IST)
 st.subheader("1. Quiz Details")
 
 now = get_current_ist()
@@ -359,16 +346,8 @@ duration_mins = st.number_input("Time Given (minutes)", min_value=1, value=30)
 st.caption(f"Current Date & Time (IST): {now.strftime('%d %b %Y, %I:%M %p')}")
 
 c1, c2 = st.columns(2)
-sched_date = c1.date_input(
-    "Scheduled Date",
-    min_value=now.date(),
-    key="sched_date",
-)
-sched_time = c2.time_input(
-    "Scheduled Time",
-    step=timedelta(minutes=1),
-    key="sched_time",
-)
+sched_date = c1.date_input("Scheduled Date", min_value=now.date(), key="sched_date")
+sched_time = c2.time_input("Scheduled Time", step=timedelta(minutes=1), key="sched_time")
 
 scheduled_dt = datetime.combine(sched_date, sched_time)
 is_valid_schedule = scheduled_dt > now
@@ -380,7 +359,6 @@ if not is_valid_schedule:
 
 st.divider()
 
-# 2. Optional: Auto-Generate MCQs from File or Text
 with st.expander("2. Auto-Generate MCQs from File or Text (Optional)", expanded=False):
     uploaded_file = st.file_uploader(
         "Upload a file (PDF, PPTX, TXT, or Image)",
@@ -421,8 +399,6 @@ with st.expander("2. Auto-Generate MCQs from File or Text (Optional)", expanded=
                 st.rerun()
 
 st.divider()
-
-# 3. Google Forms-Style Question Builder
 st.subheader(f"3. Questions ({len(st.session_state.quiz_questions)})")
 
 add_col1, add_col2 = st.columns([3, 1.5])
@@ -440,7 +416,6 @@ for idx, q in enumerate(st.session_state.quiz_questions):
     uid = q["uid"]
 
     with st.container(border=True):
-        # Card header: number, type selector, move up/down, duplicate, delete
         h1, h2, h3, h4, h5, h6 = st.columns([1.2, 3.2, 0.7, 0.7, 0.7, 0.7])
         h1.markdown(f"#### Q{idx + 1}")
 
@@ -478,7 +453,6 @@ for idx, q in enumerate(st.session_state.quiz_questions):
             st.session_state.quiz_questions.pop(idx)
             st.rerun()
 
-        # Question prompt
         q["question"] = st.text_input(
             "Question",
             value=q["question"],
@@ -486,7 +460,6 @@ for idx, q in enumerate(st.session_state.quiz_questions):
             key=f"qtext_{uid}",
         )
 
-        # Type-specific controls
         if selected_type in OPTION_BASED_TYPES:
             st.caption("Options")
             updated_options = []
@@ -613,7 +586,6 @@ for idx, q in enumerate(st.session_state.quiz_questions):
                 key=f"time_ans_{uid}",
             )
 
-        # Card footer: points & required toggle
         f1, f2 = st.columns([1.5, 4])
         q["points"] = f1.number_input(
             "Points",
@@ -629,7 +601,6 @@ for idx, q in enumerate(st.session_state.quiz_questions):
             key=f"req_{uid}",
         )
 
-# 4. Save Quiz
 st.divider()
 total_marks = sum(int(q.get("points", 0)) for q in st.session_state.quiz_questions)
 st.caption(
