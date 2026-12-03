@@ -5,24 +5,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
+from notebook_style import apply_notebook_theme
 
-# Redirect if not logged in as student
+apply_notebook_theme("QuizHub — Proctored Exam", layout="wide")
+
 if not st.session_state.get("logged_in") or st.session_state.get("role") != "student":
     st.rerun()
-
-# Hide sidebar
-st.markdown(
-    """
-    <style>
-        [data-testid="stSidebar"],
-        [data-testid="collapsedControl"],
-        [data-testid="stSidebarCollapsedControl"] {
-            display: none !important;
-        }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
 
 DB_FILE = "database.xlsx"
 QUIZ_SHEET = "Quizzes"
@@ -84,7 +72,6 @@ def load_quiz_data(quiz_name):
 
 
 def parse_question_row(row):
-    """Supports both the Google Forms schema and legacy option_a..option_d schema."""
     if "question_type" in row and pd.notna(row["question_type"]):
         q_type = str(row["question_type"])
         raw_opts = row.get("options", "")
@@ -110,7 +97,6 @@ def parse_question_row(row):
             else True,
         }
 
-    # Legacy MCQ schema fallback
     opts_map = {
         "A": str(row.get("option_a", "")),
         "B": str(row.get("option_b", "")),
@@ -165,7 +151,9 @@ def grade_and_save_submission(quiz_name, student_name, parsed_questions):
             if corr and ans.strftime("%H:%M") == corr.strip():
                 earned_marks += pts
 
-    clean_name = student_name.strip() if student_name and student_name.strip() else "Student"
+    clean_name = (
+        student_name.strip() if student_name and student_name.strip() else "Student"
+    )
     new_result = pd.DataFrame(
         [
             {
@@ -190,7 +178,6 @@ def grade_and_save_submission(quiz_name, student_name, parsed_questions):
     updated_results = pd.concat([existing_results, new_result], ignore_index=True)
     sheets[RESULTS_SHEET] = updated_results
 
-    # Update class average marks in Quizzes sheet
     if QUIZ_SHEET in sheets and not sheets[QUIZ_SHEET].empty:
         q_scores = pd.to_numeric(
             updated_results[updated_results["quiz_name"] == quiz_name]["marks"],
@@ -209,7 +196,6 @@ def grade_and_save_submission(quiz_name, student_name, parsed_questions):
 
 
 def render_proctoring_monitor():
-    """Client-side AI proctor: COCO-SSD object detection + MediaPipe eye tracking."""
     proctor_html = """
     <!DOCTYPE html>
     <html>
@@ -218,16 +204,17 @@ def render_proctoring_monitor():
         body {
           margin: 0;
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-          background: #0f172a;
-          color: #f8fafc;
+          background: #fbf8f1;
+          color: #1e293b;
         }
         .wrap {
           display: flex;
           gap: 14px;
           padding: 12px;
           border-radius: 10px;
-          border: 1px solid #334155;
-          background: #0f172a;
+          border: 1px solid #dfd6c3;
+          border-left: 4px solid #3b6998;
+          background: #fffdf8;
         }
         .video-box {
           position: relative;
@@ -236,12 +223,12 @@ def render_proctoring_monitor():
           flex-shrink: 0;
           border-radius: 8px;
           overflow: hidden;
-          background: #000;
-          border: 2px solid #334155;
+          background: #0f172a;
+          border: 2px solid #94a3b8;
         }
         .video-box.alert {
-          border-color: #ef4444;
-          box-shadow: 0 0 12px rgba(239, 68, 68, 0.7);
+          border-color: #dc2626;
+          box-shadow: 0 0 12px rgba(220, 38, 38, 0.55);
         }
         video, canvas {
           position: absolute;
@@ -264,6 +251,7 @@ def render_proctoring_monitor():
           align-items: center;
           font-weight: 700;
           font-size: 14px;
+          color: #172554;
         }
         .badges {
           display: flex;
@@ -274,38 +262,39 @@ def render_proctoring_monitor():
           font-size: 11px;
           padding: 3px 8px;
           border-radius: 999px;
-          background: #1e293b;
-          border: 1px solid #475569;
+          background: #f1ede4;
+          border: 1px solid #cbd5e1;
+          color: #334155;
         }
-        .badge.ok { border-color: #22c55e; color: #86efac; }
-        .badge.warn { border-color: #ef4444; color: #fca5a5; background: #450a0a; }
+        .badge.ok { border-color: #16a34a; color: #166534; background: #dcfce7; }
+        .badge.warn { border-color: #dc2626; color: #991b1b; background: #fee2e2; }
         .banner {
           padding: 8px 10px;
           border-radius: 6px;
           font-size: 13px;
           font-weight: 600;
-          background: #14532d;
-          color: #bbf7d0;
-          border: 1px solid #22c55e;
+          background: #dcfce7;
+          color: #166534;
+          border: 1px solid #86efac;
         }
         .banner.danger {
-          background: #7f1d1d;
-          color: #fecaca;
-          border-color: #ef4444;
+          background: #fee2e2;
+          color: #991b1b;
+          border-color: #fca5a5;
         }
         .log {
           flex: 1;
           max-height: 115px;
           overflow-y: auto;
-          background: #020617;
-          border: 1px solid #1e293b;
+          background: #fbf8f1;
+          border: 1px solid #e2d9c5;
           border-radius: 6px;
           padding: 6px 8px;
           font-size: 11.5px;
           line-height: 1.5;
-          color: #cbd5e1;
+          color: #475569;
         }
-        .log-item { color: #fca5a5; }
+        .log-item { color: #b91c1c; font-weight: 500; }
       </style>
     </head>
     <body>
@@ -384,7 +373,6 @@ def render_proctoring_monitor():
           }
         }
 
-        // Tab switch / window focus loss warning
         document.addEventListener("visibilitychange", () => {
           if (document.hidden) {
             addWarning("tab", "Tab switch detected! Stay on the exam tab.");
@@ -451,7 +439,6 @@ def render_proctoring_monitor():
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           const activeAlerts = [];
 
-          // 1. Object Detection (smartphones, electronic devices)
           if (cocoModel) {
             try {
               const preds = await cocoModel.detect(video);
@@ -473,7 +460,6 @@ def render_proctoring_monitor():
             } catch (e) {}
           }
 
-          // 2. Eye Tracking & Face Presence
           if (faceLandmarker) {
             try {
               const res = faceLandmarker.detectForVideo(video, performance.now());
@@ -535,7 +521,6 @@ def render_proctoring_monitor():
     components.html(proctor_html, height=275)
 
 
-# --- Page Entry & Guard Checks ---
 active_quiz = st.session_state.get("active_quiz")
 if not active_quiz:
     st.switch_page("student.py")
@@ -552,22 +537,21 @@ scheduled_time = quiz_row["scheduled_time"]
 duration_mins = (
     int(quiz_row["duration_mins"]) if pd.notna(quiz_row["duration_mins"]) else 30
 )
-# Fixed quiz end time: scheduled_time + duration_mins (late joiners only get remaining time)
 end_time = scheduled_time + pd.Timedelta(minutes=duration_mins)
 now = get_current_ist()
 
-# Show completion screen if already submitted
 submitted_key = f"submitted_{active_quiz}"
 if st.session_state.get(submitted_key):
     earned, total = st.session_state.get(f"score_{active_quiz}", (0, 0))
-    st.title(f"Quiz Submitted: {active_quiz}")
-    st.success(f"Your responses have been recorded. Auto-graded score: **{earned} / {total}**")
+    st.title(f"📓 Quiz Submitted: {active_quiz}")
+    st.success(
+        f"Your responses have been recorded. Auto-graded score: **{earned} / {total}**"
+    )
     if st.button("Return to Student Dashboard", type="primary"):
         st.session_state.pop("active_quiz", None)
         st.switch_page("student.py")
     st.stop()
 
-# Block if quiz hasn't started yet or already ended
 if now < scheduled_time:
     st.warning("This quiz has not started yet.")
     if st.button("Back to Dashboard"):
@@ -584,15 +568,14 @@ if now >= end_time:
 
 parsed_questions = [parse_question_row(r) for _, r in questions_df.iterrows()]
 
-# --- Header ---
-st.title(active_quiz)
+st.title(f"📓 {active_quiz}")
 st.caption(
     f"Scheduled: {scheduled_time.strftime('%d %b %Y, %I:%M %p')} IST  |  "
     f"Closes at: {end_time.strftime('%I:%M %p')} IST  |  "
     f"Total Window: {duration_mins} mins"
 )
 
-# --- Live Remaining Timer (Auto-submits at 0) ---
+
 @st.fragment(run_every="1s")
 def render_live_timer():
     current_now = get_current_ist()
@@ -609,19 +592,19 @@ def render_live_timer():
 
     timer_str = format_countdown(remaining_secs)
     if remaining_secs <= 120:
-        st.error(f"Time Remaining: **{timer_str}** — Auto-submits at {end_time.strftime('%I:%M %p')} IST")
+        st.error(
+            f"Time Remaining: **{timer_str}** — Auto-submits at {end_time.strftime('%I:%M %p')} IST"
+        )
     else:
-        st.info(f"Time Remaining: **{timer_str}** — Auto-submits at {end_time.strftime('%I:%M %p')} IST")
+        st.info(
+            f"Time Remaining: **{timer_str}** — Auto-submits at {end_time.strftime('%I:%M %p')} IST"
+        )
 
 
 render_live_timer()
-
-# --- AI Proctoring Panel ---
 render_proctoring_monitor()
-
 st.divider()
 
-# --- Student Identifier ---
 student_name = st.text_input(
     "Your Full Name / Roll Number",
     placeholder="Enter your name before submitting...",
@@ -630,7 +613,6 @@ student_name = st.text_input(
 
 st.divider()
 
-# --- Quiz Questions ---
 if not parsed_questions:
     st.warning("No questions found for this quiz.")
 else:
@@ -638,7 +620,11 @@ else:
         q_no = q["question_no"]
         q_type = q["type"]
         req_star = " *" if q["required"] else ""
-        pts_label = f" ({q['points']} pt{'s' if q['points'] != 1 else ''})" if q["points"] > 0 else ""
+        pts_label = (
+            f" ({q['points']} pt{'s' if q['points'] != 1 else ''})"
+            if q["points"] > 0
+            else ""
+        )
         widget_key = f"q_ans_{active_quiz}_{q_no}"
 
         with st.container(border=True):
@@ -652,7 +638,6 @@ else:
                     key=widget_key,
                     label_visibility="collapsed",
                 )
-
             elif q_type == "Checkboxes (Multi-Select)":
                 st.multiselect(
                     "Select all that apply",
@@ -660,7 +645,6 @@ else:
                     key=widget_key,
                     label_visibility="collapsed",
                 )
-
             elif q_type == "Dropdown":
                 st.selectbox(
                     "Select an option",
@@ -670,7 +654,6 @@ else:
                     key=widget_key,
                     label_visibility="collapsed",
                 )
-
             elif q_type == "Fill in the Blank / Short Answer":
                 st.text_input(
                     "Your answer",
@@ -678,7 +661,6 @@ else:
                     key=widget_key,
                     label_visibility="collapsed",
                 )
-
             elif q_type == "Paragraph":
                 st.text_area(
                     "Your answer",
@@ -687,7 +669,6 @@ else:
                     key=widget_key,
                     label_visibility="collapsed",
                 )
-
             elif q_type == "Linear Scale":
                 cfg = q["options"] if isinstance(q["options"], dict) else {}
                 s_min = int(cfg.get("min", 1))
@@ -702,7 +683,6 @@ else:
                     key=widget_key,
                     label_visibility="collapsed",
                 )
-
             elif q_type == "Rating":
                 cfg = q["options"] if isinstance(q["options"], dict) else {}
                 r_max = int(cfg.get("max", 5))
@@ -715,7 +695,6 @@ else:
                     key=widget_key,
                     label_visibility="collapsed",
                 )
-
             elif q_type == "Date":
                 st.date_input(
                     "Pick a date",
@@ -723,7 +702,6 @@ else:
                     key=widget_key,
                     label_visibility="collapsed",
                 )
-
             elif q_type == "Time":
                 st.time_input(
                     "Pick a time",
